@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_PaintStrike/Scenes/MainMenu.unity
+    guid: ef3efd311e99cdf4b861f4f869277482
+  - enabled: 1
+    path: Assets/_PaintStrike/Scenes/Gameplay.unity
+    guid: 32d4211757081154e9984b3ba033f569
+  - enabled: 1
+    path: Assets/_PaintStrike/Scenes/GameOver.unity
+    guid: 15da211c3a136d541a45a8e6268cde43
+  m_configObjects:
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
