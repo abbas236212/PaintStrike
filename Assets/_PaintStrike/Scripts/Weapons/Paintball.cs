@@ -53,8 +53,15 @@ public class Paintball : MonoBehaviour
         // 1) Damage enemies (no friendly fire)
         if (target != null && target.team != team)
         {
-            target.TakeDamage(damage);
-            if (team == Team.Player && HUD.Instance != null) HUD.Instance.ShowHitMarker();
+            // HEADSHOT: hit above the head height = double damage
+            bool headshot = target.headHeight > 0f && contact.point.y > target.transform.position.y + target.headHeight;
+            target.TakeDamage(headshot ? damage * 2f : damage);
+            if (team == Team.Player)
+            {
+                if (HUD.Instance != null) HUD.Instance.ShowHitMarker();
+                if (AudioManager.Instance != null) AudioManager.Play(headshot ? AudioManager.Instance.headshot : AudioManager.Instance.hitConfirm, 0.6f);
+                if (headshot && HUD.Instance != null) HUD.Instance.ShowToast("HEADSHOT!");
+            }
         }
 
         // 2) Leave a splat on static surfaces (walls, ground, containers)

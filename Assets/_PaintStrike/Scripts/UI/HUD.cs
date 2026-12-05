@@ -30,6 +30,15 @@ public class HUD : MonoBehaviour
     public Text toastText;
     public Text viewHint;
     public Text powerText;
+    public Text grenadeText;
+    public Text streakText;
+    public Animator streakAnimator;
+
+    [Header("Victory")]
+    public GameObject victoryPanel;
+    public Text victoryTitle;
+    public Text victorySubtitle;
+    public Text victoryStars;
 
     [Header("Weapons / Aim")]
     public Text weaponText;
@@ -58,6 +67,8 @@ public class HUD : MonoBehaviour
         if (hitMarker) hitMarker.enabled = false;
         if (toastText) toastText.text = "";
         if (bannerText) bannerText.text = "";
+        if (streakText) streakText.text = "";
+        if (victoryPanel) victoryPanel.SetActive(false);
         if (modeText) modeText.text = GameSession.Mode == GameMode.FreeStyle ? "FREE STYLE" : "MISSION  " + GameSession.Level + "/5";
     }
 
@@ -122,7 +133,8 @@ public class HUD : MonoBehaviour
         if (showBoss && bossFill) bossFill.fillAmount = boss.GetComponent<Health>().Percent;
 
         if (powerText)
-            powerText.text = player.PowerTimeLeft > 0f ? "PAINT RAGE  x2 DAMAGE   " + Mathf.CeilToInt(player.PowerTimeLeft) + "s" : "";
+            powerText.text = player.ActivePower != PlayerController.Power.None ? "POWER: " + player.PowerName + "   " + Mathf.CeilToInt(player.PowerTimeLeft) + "s" : "";
+        if (grenadeText) grenadeText.text = "G  GRENADES x" + player.grenades;
 
         if (viewHint) viewHint.text = "[V] " + (gm.cameraRig.firstPerson ? "THIRD PERSON" : "FIRST PERSON");
 
@@ -131,6 +143,8 @@ public class HUD : MonoBehaviour
         if (hitMarker) hitMarker.enabled = hitTimer > 0f;
         damageTimer -= Time.unscaledDeltaTime;
         if (damageVignette) damageVignette.color = new Color(1f, 0.1f, 0.1f, Mathf.Clamp01(damageTimer) * 0.7f + (1f - player.Health.Percent) * 0.25f);
+        streakTimer -= Time.unscaledDeltaTime;
+        if (streakText && streakTimer <= 0f) streakText.text = "";
         toastTimer -= Time.unscaledDeltaTime;
         if (toastText && toastTimer <= 0f) toastText.text = "";
     }
@@ -155,6 +169,25 @@ public class HUD : MonoBehaviour
     }
 
     public void ShowHitMarker() { hitTimer = 0.15f; }
+
+    float streakTimer;
+    public void ShowStreak(string msg)
+    {
+        if (!streakText) return;
+        streakText.text = msg;
+        streakTimer = 1.6f;
+        if (streakAnimator) streakAnimator.Play("BannerPop", 0, 0f);
+    }
+
+    public void ShowVictory(string title, string subtitle, int stars)
+    {
+        if (!victoryPanel) return;
+        victoryPanel.SetActive(true);
+        victoryTitle.text = title;
+        victorySubtitle.text = subtitle;
+        victoryStars.text = new string('★', stars) + "<color=#FFFFFF55>" + new string('★', 3 - stars) + "</color>";
+        if (bannerText) bannerText.text = "";
+    }
     public void DamageFlash() { damageTimer = 0.6f; }
 
     public void ShowToast(string msg)

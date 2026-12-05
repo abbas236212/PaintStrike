@@ -9,6 +9,7 @@ public class Health : MonoBehaviour
 {
     public Team team = Team.Enemy;
     public float maxHealth = 100f;
+    public float headHeight = 0f;     // hits above this height (from the feet) are HEADSHOTS (0 = no head)
 
     public float Current { get; private set; }
     public bool IsDead => Current <= 0f;

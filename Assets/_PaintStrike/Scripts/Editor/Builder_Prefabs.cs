@@ -68,6 +68,20 @@ public static partial class PaintStrikeBuilder
 
     static GameObject paintExplosion;
 
+    // paint grenade: small yellow ball with a dark cap (Rigidbody, thrown in an arc)
+    static void BuildGrenade(SplatDecal splat, GameObject explosion)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        go.name = "Paint_Grenade";
+        go.transform.localScale = Vector3.one * 0.2f;
+        go.GetComponent<Renderer>().sharedMaterial = M("Barrel");
+        Prim(PrimitiveType.Cylinder, "Cap", go.transform, new Vector3(0, 0.5f, 0), new Vector3(0.45f, 0.2f, 0.45f), "Metal_Dark");
+        var rb = go.AddComponent<Rigidbody>(); rb.mass = 0.4f; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        var g = go.AddComponent<PaintGrenade>(); g.explosionPrefab = explosion; g.splatPrefab = splat;
+        Save(go, "Paint_Grenade");
+    }
+
     // statue pedestal: dark stone base + gold ring
     static void BuildPedestal()
     {
@@ -92,6 +106,7 @@ public static partial class PaintStrikeBuilder
         BuildPickups();
         BuildBarrel(splat, particle.Item2);
         paintExplosion = particle.Item2;
+        BuildGrenade(splat, particle.Item2);
         BuildDestination();
         BuildPedestal();
         BuildPlayer(ball);
@@ -129,6 +144,13 @@ public static partial class PaintStrikeBuilder
         PrefabUtility.ApplyPrefabInstance(tmp, InteractionMode.AutomatedAction);
         Object.DestroyImmediate(tmp);
         muzzlePuff = puff;
+        // victory paint fireworks
+        var conf = Make("FX_Confetti", 140, 9f, 0.16f, 2.2f, 0.2f);
+        var ctmp = (GameObject)PrefabUtility.InstantiatePrefab(conf);
+        var cm = ctmp.GetComponent<ParticleSystem>().main; cm.gravityModifier = 0.5f; cm.useUnscaledTime = true;
+        var csh = ctmp.GetComponent<ParticleSystem>().shape; csh.shapeType = ParticleSystemShapeType.Sphere;
+        PrefabUtility.ApplyPrefabInstance(ctmp, InteractionMode.AutomatedAction);
+        Object.DestroyImmediate(ctmp);
         return (Make("FX_PaintBurst", 14, 4f, 0.12f, 0.5f, 0.05f), Make("FX_PaintExplosion", 90, 11f, 0.35f, 1.1f, 0.6f));
     }
 

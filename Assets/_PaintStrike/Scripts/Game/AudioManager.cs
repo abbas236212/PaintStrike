@@ -21,6 +21,15 @@ public class AudioManager : MonoBehaviour
     public AudioClip lose;
     public AudioClip footstep;
     public AudioClip switchWeapon;
+    public AudioClip hitConfirm;
+    public AudioClip headshot;
+    public AudioClip streak;
+    public AudioClip grenadeThrow;
+    public AudioClip victory;
+
+    [Header("Ambience (wind, birds)")]
+    public AudioClip ambient;
+    [Range(0, 1)] public float ambientVolume = 0.35f;
 
     [Header("Music")]
     public AudioClip music;
@@ -42,6 +51,11 @@ public class AudioManager : MonoBehaviour
             musicSource.loop = true;
             musicSource.volume = musicVolume;
             musicSource.Play();
+        }
+        if (ambient != null)
+        {
+            var amb = gameObject.AddComponent<AudioSource>();
+            amb.clip = ambient; amb.loop = true; amb.volume = ambientVolume; amb.Play();
         }
         GameSession.ApplyGraphics();
     }

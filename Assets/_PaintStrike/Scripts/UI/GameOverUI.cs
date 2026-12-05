@@ -14,6 +14,7 @@ public class GameOverUI : MonoBehaviour
     public Image titleBackground;
     public Button nextButton;
     public Text retryLabel;
+    public Text starsText;
 
     void Start()
     {
@@ -42,6 +43,8 @@ public class GameOverUI : MonoBehaviour
         }
         else stats = "LEVEL   " + GameSession.Level + " / 5\n" + stats;
         statsText.text = stats;
+        if (starsText)
+            starsText.text = (!free && win) ? new string('★', GameSession.LastStars) + "<color=#00000033>" + new string('★', 3 - GameSession.LastStars) + "</color>" : "";
 
         // "Next Level" only after winning a mission that is not the last one
         if (nextButton) nextButton.gameObject.SetActive(!free && win && !lastLevel);
@@ -50,14 +53,14 @@ public class GameOverUI : MonoBehaviour
 
     void Click() { if (AudioManager.Instance) AudioManager.Play(AudioManager.Instance.click); }
 
-    public void Retry() { Click(); SceneManager.LoadScene(GameSession.GameplayScene); }
+    public void Retry() { Click(); SceneLoader.Load(GameSession.GameplayScene); }
 
     public void NextLevel()
     {
         Click();
         GameSession.Level = Mathf.Min(GameSession.Level + 1, GameSession.MaxLevel);
-        SceneManager.LoadScene(GameSession.GameplayScene);
+        SceneLoader.Load(GameSession.GameplayScene);
     }
 
-    public void MainMenu() { Click(); SceneManager.LoadScene(GameSession.MainMenuScene); }
+    public void MainMenu() { Click(); SceneLoader.Load(GameSession.MainMenuScene); }
 }

@@ -41,6 +41,11 @@ public class BotAI : MonoBehaviour
     public Pickup[] lootPrefabs;         // health / ammo dropped next to the statue
     public float statueLifeTime = 0f;    // 0 = stays forever (Mission), Free Style removes it
 
+    [Header("Smart combat")]
+    public PaintGrenade grenadePrefab;   // bots throw paint grenades sometimes
+    public float grenadeDamage = 40f;
+    public Color hitPaintColor = new Color(0.1f, 0.55f, 1f);   // player's paint covers the bot when hit
+
     public State CurrentState { get; private set; } = State.Patrol;
     public event Action<BotAI> OnBotDied;
 
@@ -54,6 +59,13 @@ public class BotAI : MonoBehaviour
     float thinkTimer;
     float strafeTimer;
     int strafeDir = 1;
+    bool configured;
+    float stunUntil;                      // short flinch after being hit
+    float coverUntil, nextCoverTime;      // taking cover when hurt
+    Vector3 coverPoint;
+    float nextGrenadeTime;
+    Color baseColor = Color.white;
+    MaterialPropertyBlock paintBlock;
 
     void Awake()
     {
@@ -69,19 +81,34 @@ public class BotAI : MonoBehaviour
         {
             lastSeenTime = Time.time;                       // getting hit makes the bot hunt you
             if (player != null) lastSeenPos = player.position;
-            if (CurrentState != State.Dead) StartCoroutine(HitFlash());
+            if (CurrentState == State.Dead) return;
+            StartCoroutine(HitFlash());
+            // flinch: small push back + can't shoot for a moment
+            stunUntil = Time.time + 0.2f;
+            if (agent.isOnNavMesh) agent.Move(-transform.forward * 0.25f);
         };
         if (gun != null) gun.SetOwnerColliders(GetComponentsInChildren<Collider>());
+        if (!configured)
+        {
+            // bots placed without Configure (the Boss) still follow the difficulty setting
+            gun.weapons[0].damage *= GameSession.EnemyDamageMultiplier;
+            health.SetMax(health.maxHealth * GameSession.EnemyHealthMultiplier);
+        }
+        var smr = GetComponentInChildren<SkinnedMeshRenderer>();
+        if (smr != null && smr.sharedMaterial != null && smr.sharedMaterial.HasProperty("baseColorFactor"))
+            baseColor = smr.sharedMaterial.GetColor("baseColorFactor");
+        nextGrenadeTime = Time.time + UnityEngine.Random.Range(6f, 14f);
         PickPatrolPoint();
     }
 
     /// Spawners call this to make bots harder over time.
     public void Configure(float moveSpeed, float fireRate, float damage, float maxHealth, float accuracy)
     {
+        configured = true;
         agent.speed = moveSpeed;
         gun.weapons[0].fireRate = fireRate;
-        gun.weapons[0].damage = damage;
-        health.SetMax(maxHealth);
+        gun.weapons[0].damage = damage * GameSession.EnemyDamageMultiplier;
+        health.SetMax(maxHealth * GameSession.EnemyHealthMultiplier);
         aimError = accuracy;
     }
 
@@ -155,6 +182,7 @@ public class BotAI : MonoBehaviour
     {
         agent.updateRotation = true;
         agent.stoppingDistance = 2f;
+        if (Time.time < coverUntil) return;   // stay in cover for a moment
         thinkTimer -= Time.deltaTime;
         if (thinkTimer <= 0f) { agent.SetDestination(lastSeenPos); thinkTimer = 0.4f; }
     }
@@ -167,9 +195,24 @@ public class BotAI : MonoBehaviour
         if (look.sqrMagnitude > 0.01f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 8f * Time.deltaTime);
 
-        // strafe left/right so the bot is harder to hit
+        // hurt? run to cover (a spot the player cannot see)
+        if (health.Percent < 0.45f && Time.time > nextCoverTime && FindCover(out coverPoint))
+        {
+            coverUntil = Time.time + 3f;
+            nextCoverTime = Time.time + 9f;
+            agent.SetDestination(coverPoint);
+        }
+
+        // sometimes throw a paint grenade
+        if (grenadePrefab != null && Time.time > nextGrenadeTime && dist > 8f && dist < 22f)
+        {
+            ThrowGrenade();
+            nextGrenadeTime = Time.time + UnityEngine.Random.Range(isBoss ? 6f : 10f, isBoss ? 10f : 18f);
+        }
+
+        // strafe left/right so the bot is harder to hit (not while running to cover)
         strafeTimer -= Time.deltaTime;
-        if (strafeTimer <= 0f)
+        if (strafeTimer <= 0f && Time.time > coverUntil)
         {
             strafeTimer = UnityEngine.Random.Range(1f, 2.5f);
             strafeDir = UnityEngine.Random.value > 0.5f ? 1 : -1;
@@ -183,7 +226,38 @@ public class BotAI : MonoBehaviour
         Vector3 target = player.position + Vector3.up * 1.2f;
         Vector3 aimDir = Quaternion.Euler(UnityEngine.Random.Range(-aimError, aimError), UnityEngine.Random.Range(-aimError, aimError), 0) * (target - gun.muzzle.position);
         Vector3 aimPoint = gun.muzzle.position + aimDir;
-        gun.TryFire(aimPoint);
+        if (Time.time > stunUntil) gun.TryFire(aimPoint);
+    }
+
+    /// Look for a nearby NavMesh point that a wall hides from the player.
+    bool FindCover(out Vector3 point)
+    {
+        Vector3 eye = player.position + Vector3.up * 1.5f;
+        for (int i = 0; i < 12; i++)
+        {
+            Vector3 p = transform.position + new Vector3(UnityEngine.Random.Range(-10f, 10f), 0, UnityEngine.Random.Range(-10f, 10f));
+            if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 3f, NavMesh.AllAreas)) continue;
+            Vector3 chest = hit.position + Vector3.up * 1.2f;
+            // blocked line from the player to that spot = good cover
+            if (Physics.Linecast(eye, chest, out RaycastHit block, sightMask, QueryTriggerInteraction.Ignore)
+                && block.collider.GetComponentInParent<BotAI>() == null)
+            { point = hit.position; return true; }
+        }
+        point = transform.position;
+        return false;
+    }
+
+    /// Throw a grenade in an arc so it lands near the player (projectile motion).
+    void ThrowGrenade()
+    {
+        Vector3 from = transform.position + Vector3.up * 1.6f + transform.forward * 0.5f;
+        Vector3 to = player.position + new Vector3(UnityEngine.Random.Range(-2f, 2f), 0, UnityEngine.Random.Range(-2f, 2f));
+        float t = 1.1f;                                              // flight time
+        Vector3 v = (to - from) / t;
+        v.y = (to.y - from.y + 0.5f * 9.81f * t * t) / t;           // y = v*t - g*t^2/2
+        var g = Instantiate(grenadePrefab, from, Quaternion.identity);
+        g.damage = grenadeDamage * GameSession.EnemyDamageMultiplier;
+        g.Throw(v, Team.Enemy, gun.paintColor, GetComponentsInChildren<Collider>());
     }
 
     void Die()
@@ -199,31 +273,32 @@ public class BotAI : MonoBehaviour
         StartCoroutine(BecomeStatue());
     }
 
-    // flash white for a moment when hit (visual feedback)
+    // flash white when hit, then the bot stays covered in the player's paint
+    // (the more damage, the more blue paint on its body)
     IEnumerator HitFlash()
     {
-        var block = new MaterialPropertyBlock();
-        block.SetColor("_BaseColor", Color.white);
-        block.SetColor("baseColorFactor", Color.white);   // glTF material colour
+        if (paintBlock == null) paintBlock = new MaterialPropertyBlock();
         var renderers = GetComponentsInChildren<SkinnedMeshRenderer>();
-        foreach (var r in renderers) r.SetPropertyBlock(block);
+        paintBlock.SetColor("_BaseColor", Color.white);
+        paintBlock.SetColor("baseColorFactor", Color.white);
+        foreach (var r in renderers) r.SetPropertyBlock(paintBlock);
         yield return new WaitForSeconds(0.08f);
-        foreach (var r in renderers) if (r != null) r.SetPropertyBlock(null);
+        Color painted = Color.Lerp(baseColor, hitPaintColor, (1f - health.Percent) * 0.75f);
+        paintBlock.SetColor("_BaseColor", painted);
+        paintBlock.SetColor("baseColorFactor", painted);
+        foreach (var r in renderers) if (r != null) r.SetPropertyBlock(paintBlock);
     }
 
     /// Smart loot: health only when the player really needs it (below 50%),
-    /// otherwise sometimes ammo or a Paint Rage power-up. The Boss always drops a power-up.
-    /// lootPrefabs: [0] = health, [1] = ammo, [2] = power-up
+    /// otherwise sometimes ammo. The Boss always drops health.
+    /// lootPrefabs: [0] = health, [1] = ammo
     Pickup ChooseLoot()
     {
-        if (lootPrefabs == null || lootPrefabs.Length < 3) return null;
-        if (isBoss) return lootPrefabs[2];
+        if (lootPrefabs == null || lootPrefabs.Length < 2) return null;
         var player = PlayerController.Instance;
-        if (player != null && player.Health.Percent < 0.5f) return lootPrefabs[0];
-        float r = UnityEngine.Random.value;
-        if (r < 0.3f) return lootPrefabs[2];   // 30% power-up
-        if (r < 0.6f) return lootPrefabs[1];   // 30% ammo
-        return null;                           // 40% nothing
+        if (isBoss || (player != null && player.Health.Percent < 0.5f)) return lootPrefabs[0];   // health
+        return UnityEngine.Random.value < 0.4f ? lootPrefabs[1] : null;                          // 40% ammo
+        // (powers are earned by kill count, see PlayerController.OnKill)
     }
 
     /// Eliminated: the bot freezes in its pose and turns into a paint-splashed statue

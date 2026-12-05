@@ -345,6 +345,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Health
   team: 2
   maxHealth: 30
+  headHeight: 0
 --- !u!114 &1446887760044002211
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -19,6 +19,7 @@ public static partial class PaintStrikeBuilder
     static void BuildScenes()
     {
         LoadFonts();
+        BuildLoadingScreen();
         BeginMeshes();
         EditorUtility.DisplayProgressBar("Paint Strike", "Gameplay scene (map + NavMesh)...", 0.6f);
         BuildGameplayScene();
@@ -35,6 +36,29 @@ public static partial class PaintStrikeBuilder
             new EditorBuildSettingsScene(ScenePath("GameOver"), true),
         };
         EditorSceneManager.OpenScene(ScenePath("MainMenu"));
+    }
+
+    // ------------------------------------------------------------------ LOADING SCREEN (Resources)
+    static void BuildLoadingScreen()
+    {
+        EnsureFolder(Root + "/Resources");
+        var canvas = MakeCanvas("LoadingScreen", 100);
+        var loader = canvas.gameObject.AddComponent<SceneLoader>();
+        Transform c = canvas.transform;
+        var bg = Stretch("Background", c).gameObject.AddComponent<Image>();
+        bg.color = new Color(0.1f, 0.13f, 0.19f); bg.raycastTarget = true;
+        Img("Splat1", c, new Vector2(0.15f, 0.75f), Vector2.zero, new Vector2(420, 420), new Color(1f, 0.48f, 0.1f, 0.85f), "splat_big");
+        Img("Splat2", c, new Vector2(0.85f, 0.3f), Vector2.zero, new Vector2(380, 380), new Color(0.12f, 0.6f, 1f, 0.85f), "splat_big");
+        Img("Splat3", c, new Vector2(0.75f, 0.85f), Vector2.zero, new Vector2(220, 220), new Color(0.2f, 0.85f, 0.4f, 0.8f), "splat_big");
+        Txt("Logo", c, "PAINT STRIKE", FontKind.Title, 110, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(1600, 150), true);
+        loader.titleText = Txt("Title", c, "LOADING", FontKind.Title, 46, new Color(1f, 0.6f, 0.2f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200, 70), true);
+        Img("Bar_BG", c, new Vector2(0.5f, 0.38f), Vector2.zero, new Vector2(900, 26), new Color(1, 1, 1, 0.15f), "button_round");
+        var fill = Img("Bar_Fill", c, new Vector2(0.5f, 0.38f), Vector2.zero, new Vector2(900, 26), new Color(1f, 0.55f, 0.15f), "white");
+        fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0f;
+        loader.progressFill = fill;
+        loader.tipText = Txt("Tip", c, "", FontKind.Bold, 30, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.28f), Vector2.zero, new Vector2(1400, 90));
+        PrefabUtility.SaveAsPrefabAsset(canvas.gameObject, Root + "/Resources/LoadingScreen.prefab");
+        Object.DestroyImmediate(canvas.gameObject);
     }
 
     // ------------------------------------------------------------------ COMMON
@@ -107,6 +131,9 @@ public static partial class PaintStrikeBuilder
         a.reload = Clip("reload"); a.click = Clip("click"); a.explode = Clip("explode"); a.waveStart = Clip("wave");
         a.win = Clip("win"); a.lose = Clip("lose");
         a.footstep = Clip("footstep"); a.switchWeapon = Clip("switch");
+        a.hitConfirm = Clip("hit"); a.headshot = Clip("headshot"); a.streak = Clip("streak");
+        a.grenadeThrow = Clip("throw"); a.victory = Clip("victory");
+        a.ambient = Clip("ambient");
         a.music = music ? Clip("music") : null;
         a.musicVolume = 0.22f;
     }
@@ -202,10 +229,11 @@ public static partial class PaintStrikeBuilder
         gm.playerPrefab = LoadPrefab<PlayerController>("Player");
         gm.botPrefab = LoadPrefab<BotAI>("Bot");
         gm.bossPrefab = LoadPrefab<BotAI>("Boss");
+        gm.confettiPrefab = LoadPrefabGO("FX_Confetti");
         gm.cameraRig = rig; gm.freeStyleSpawn = fs; gm.waveSpawner = ws; gm.missionDirector = md;
         var pickups = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo") };
         ws.spawnPoints = spawns.ToArray();
-        ws.pickupPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Ammo"), LoadPrefab<Pickup>("Pickup_Power") };
+        ws.pickupPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Ammo") };
         ws.pickupInterval = 25f;
         md.destinationPrefab = LoadPrefab<Destination>("Destination");
         md.pickupPrefabs = pickups;
@@ -281,7 +309,29 @@ public static partial class PaintStrikeBuilder
         hud.ammoText = Txt("Ammo", br.transform, "30", FontKind.Title, 58, Color.white, TextAnchor.MiddleRight, new Vector2(0.5f, 0.5f), new Vector2(-10, 0), new Vector2(120, 90));
         hud.reserveText = Txt("Reserve", br.transform, "/ 150", FontKind.Bold, 26, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(110, -4), new Vector2(160, 60));
 
-        // power-up timer (Paint Rage)
+        // grenade count (above the weapon name)
+        hud.grenadeText = Txt("Grenades", c, "G  GRENADES x3", FontKind.Bold, 22, Color.white, TextAnchor.MiddleRight, new Vector2(1, 0), new Vector2(-200, 228), new Vector2(330, 30), true);
+
+        // kill streak banner
+        hud.streakText = Txt("Streak", c, "", FontKind.Title, 64, new Color(1f, 0.85f, 0.2f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.6f), Vector2.zero, new Vector2(1200, 100));
+        var sol = hud.streakText.gameObject.AddComponent<Outline>(); sol.effectColor = new Color(0.6f, 0.1f, 0.1f); sol.effectDistance = new Vector2(4, -4);
+        var sa = hud.streakText.gameObject.AddComponent<Animator>(); sa.runtimeAnimatorController = bannerController; sa.updateMode = AnimatorUpdateMode.UnscaledTime;
+        hud.streakAnimator = sa;
+
+        // victory overlay ("PAINT CHAMPION!")
+        var vic = Stretch("Victory_Panel", c).gameObject;
+        var vbg = vic.AddComponent<Image>(); vbg.color = new Color(0f, 0f, 0f, 0.25f); vbg.raycastTarget = false;
+        hud.victoryTitle = Txt("Victory_Title", vic.transform, "PAINT CHAMPION!", FontKind.Title, 120, new Color(1f, 0.82f, 0.15f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.68f), Vector2.zero, new Vector2(1800, 170));
+        var vo = hud.victoryTitle.gameObject.AddComponent<Outline>(); vo.effectColor = new Color(0.7f, 0.2f, 0f); vo.effectDistance = new Vector2(6, -6);
+        var vsh = hud.victoryTitle.gameObject.AddComponent<Shadow>(); vsh.effectColor = new Color(0, 0, 0, 0.5f); vsh.effectDistance = new Vector2(10, -10);
+        var va = hud.victoryTitle.gameObject.AddComponent<Animator>(); va.runtimeAnimatorController = bannerController; va.updateMode = AnimatorUpdateMode.UnscaledTime;
+        hud.victorySubtitle = Txt("Victory_Sub", vic.transform, "", FontKind.Title, 44, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(1400, 70), true);
+        hud.victoryStars = Txt("Victory_Stars", vic.transform, "", FontKind.Bold, 90, new Color(1f, 0.8f, 0.1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.45f), Vector2.zero, new Vector2(600, 110), true);
+        hud.victoryStars.supportRichText = true;
+        hud.victoryPanel = vic;
+        vic.SetActive(false);
+
+        // power timer
         hud.powerText = Txt("Power_Timer", c, "", FontKind.Title, 34, new Color(1f, 0.82f, 0.15f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.3f), Vector2.zero, new Vector2(900, 60));
         var pol = hud.powerText.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(0.4f, 0.2f, 0f, 0.9f); pol.effectDistance = new Vector2(3, -3);
 
@@ -404,10 +454,11 @@ public static partial class PaintStrikeBuilder
 
         // ---- main panel ----
         var main = Rect("Main_Panel", card.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
-        Btn("Play", main.transform, "PLAY", mid, new Vector2(0, 110), new Vector2(480, 110), Orange, ui.OpenPlay, 52);
-        Btn("Settings", main.transform, "SETTINGS", mid, new Vector2(0, -15), bsize, Blue, ui.OpenSettings);
-        Btn("HowTo", main.transform, "HOW TO PLAY", mid, new Vector2(0, -125), bsize, Green, ui.OpenHowTo);
-        Btn("Quit", main.transform, "QUIT", mid, new Vector2(0, -235), bsize, Pink, ui.Quit);
+        Btn("Play", main.transform, "PLAY", mid, new Vector2(0, 120), new Vector2(480, 104), Orange, ui.OpenPlay, 52);
+        Btn("Settings", main.transform, "SETTINGS", mid, new Vector2(0, 18), new Vector2(480, 84), Blue, ui.OpenSettings, 38);
+        Btn("Leaderboard", main.transform, "LEADERBOARD", mid, new Vector2(0, -76), new Vector2(480, 84), new Color(0.6f, 0.35f, 0.95f), ui.OpenLeaderboard, 38);
+        Btn("HowTo", main.transform, "HOW TO PLAY", mid, new Vector2(0, -170), new Vector2(480, 84), Green, ui.OpenHowTo, 38);
+        Btn("Quit", main.transform, "QUIT", mid, new Vector2(0, -264), new Vector2(480, 84), Pink, ui.Quit, 38);
         ui.highScoreText = Txt("HighScore", main.transform, "HIGH SCORE: 0", FontKind.Bold, 28, Ink, TextAnchor.MiddleCenter, new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(560, 50));
         ui.mainPanel = main;
 
@@ -428,11 +479,14 @@ public static partial class PaintStrikeBuilder
         Color[] lcols = { Green, Blue, Orange, Pink, new Color(0.75f, 0.12f, 0.2f) };
         ui.levelButtons = new Button[5];
         ui.levelLocks = new GameObject[5];
+        ui.levelStars = new Text[5];
         for (int i = 0; i < 5; i++)
         {
             var b = BtnInt("Level_" + (i + 1), lvl.transform, lnames[i], mid, new Vector2(0, 92 - i * 90), new Vector2(500, 78), lcols[i], ui.PlayLevel, i + 1, 32);
             ui.levelButtons[i] = b;
             ui.levelLocks[i] = Img("Lock", b.transform, new Vector2(1, 0.5f), new Vector2(-40, 0), new Vector2(36, 36), Color.white, "icon_lock").gameObject;
+            ui.levelStars[i] = Txt("Stars", b.transform, "", FontKind.Bold, 24, new Color(1f, 0.9f, 0.3f), TextAnchor.MiddleRight, new Vector2(1, 0.5f), new Vector2(-70, 0), new Vector2(110, 40), true);
+            ui.levelStars[i].supportRichText = true;
         }
         Btn("Back", lvl.transform, "BACK", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(300, 80), new Color(0.45f, 0.5f, 0.58f), ui.OpenPlay, 34);
         ui.levelPanel = lvl;
@@ -440,13 +494,17 @@ public static partial class PaintStrikeBuilder
         // ---- settings ----
         var set = Rect("Settings_Panel", card.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
         Txt("SettingsTitle", set.transform, "SETTINGS", FontKind.Title, 40, Ink, TextAnchor.MiddleCenter, mid, new Vector2(0, 168), new Vector2(560, 60));
-        Txt("VolLabel", set.transform, "VOLUME", FontKind.Bold, 28, Ink, TextAnchor.MiddleLeft, mid, new Vector2(0, 100), new Vector2(480, 40));
-        ui.volumeSlider = MakeSlider("Volume", set.transform, mid, new Vector2(0, 60), new Vector2(480, 40), 0f, 1f, Orange);
-        Txt("SensLabel", set.transform, "MOUSE SENSITIVITY", FontKind.Bold, 28, Ink, TextAnchor.MiddleLeft, mid, new Vector2(0, 0), new Vector2(480, 40));
-        ui.sensitivitySlider = MakeSlider("Sensitivity", set.transform, mid, new Vector2(0, -40), new Vector2(480, 40), 0.2f, 3f, Blue);
-        var gfx = Btn("Graphics", set.transform, "GRAPHICS: HIGH", mid, new Vector2(0, -125), new Vector2(480, 84), Green, ui.CycleGraphics, 34);
+        Txt("NameLabel", set.transform, "PLAYER NAME", FontKind.Bold, 26, Ink, TextAnchor.MiddleLeft, mid, new Vector2(0, 122), new Vector2(480, 36));
+        ui.nameInput = MakeInput("NameInput", set.transform, mid, new Vector2(0, 82), new Vector2(480, 54));
+        Txt("VolLabel", set.transform, "VOLUME", FontKind.Bold, 26, Ink, TextAnchor.MiddleLeft, mid, new Vector2(0, 32), new Vector2(480, 36));
+        ui.volumeSlider = MakeSlider("Volume", set.transform, mid, new Vector2(0, -2), new Vector2(480, 40), 0f, 1f, Orange);
+        Txt("SensLabel", set.transform, "MOUSE SENSITIVITY", FontKind.Bold, 26, Ink, TextAnchor.MiddleLeft, mid, new Vector2(0, -46), new Vector2(480, 36));
+        ui.sensitivitySlider = MakeSlider("Sensitivity", set.transform, mid, new Vector2(0, -80), new Vector2(480, 40), 0.2f, 3f, Blue);
+        var gfx = Btn("Graphics", set.transform, "GRAPHICS: HIGH", mid, new Vector2(0, -145), new Vector2(480, 66), Green, ui.CycleGraphics, 30);
         ui.graphicsText = gfx.GetComponentInChildren<Text>();
-        Btn("Reset", set.transform, "RESET PROGRESS", mid, new Vector2(0, -225), new Vector2(480, 70), Pink, ui.ResetProgress, 28);
+        var diff = Btn("Difficulty", set.transform, "DIFFICULTY: NORMAL", mid, new Vector2(0, -222), new Vector2(480, 66), Orange, ui.CycleDifficulty, 30);
+        ui.difficultyText = diff.GetComponentInChildren<Text>();
+        Btn("Reset", set.transform, "RESET PROGRESS", mid, new Vector2(0, -296), new Vector2(480, 54), Pink, ui.ResetProgress, 24);
         Btn("Back", set.transform, "BACK", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(300, 80), new Color(0.45f, 0.5f, 0.58f), ui.Back, 34);
         ui.settingsPanel = set;
 
@@ -454,13 +512,22 @@ public static partial class PaintStrikeBuilder
         var how = Rect("HowTo_Panel", card.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
         Txt("HowTitle", how.transform, "HOW TO PLAY", FontKind.Title, 40, Ink, TextAnchor.MiddleCenter, mid, new Vector2(0, 168), new Vector2(560, 60));
         Txt("HowText", how.transform,
-            "<b>WASD</b>  move      <b>MOUSE</b>  aim\n<b>LEFT CLICK</b>  shoot      <b>R</b>  reload\n<b>SHIFT</b>  sprint      <b>SPACE</b>  jump\n<b>V</b>  1st / 3rd person      <b>ESC</b>  pause\n\n" +
-            "<b>FREE STYLE</b> – waves of bots get bigger and faster. Stay alive!\n\n" +
-            "<b>MISSION</b> – follow the green arrow to the flag before the timer ends. Bots appear in new places every try. Defeat the <b>BOSS</b> in Level 5.\n\n" +
-            "Shoot yellow <b>paint barrels</b> to splash nearby enemies. Grab <b>health</b> and <b>ammo</b> boxes.",
-            FontKind.Body, 23, Ink, TextAnchor.UpperLeft, mid, new Vector2(0, -78), new Vector2(540, 420));
+            "<b>WASD</b> move   <b>MOUSE</b> aim   <b>LEFT CLICK</b> shoot   <b>RIGHT CLICK</b> zoom\n<b>R</b> reload   <b>SHIFT</b> sprint   <b>SPACE</b> jump   <b>C</b> crouch\n<b>G</b> grenade   <b>WHEEL / 1-2-3</b> weapon   <b>V</b> camera   <b>ESC</b> pause\n\n" +
+            "<b>FREE STYLE</b> – endless waves from every side. Survive!\n\n" +
+            "<b>MISSION</b> – eliminate ALL enemies, then reach the green flag before time ends. Boss in Level 5.\n\n" +
+            "Kill streaks and headshots give bonus points. Many kills unlock powers: <b>Long Range</b>, <b>Speed</b> and rare <b>Mega Damage</b>.",
+            FontKind.Body, 21, Ink, TextAnchor.UpperLeft, mid, new Vector2(0, -78), new Vector2(560, 440));
         Btn("Back", how.transform, "BACK", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(300, 80), new Color(0.45f, 0.5f, 0.58f), ui.Back, 34);
         ui.howToPanel = how;
+
+        // ---- leaderboard ----
+        var lb = Rect("Leaderboard_Panel", card.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+        Txt("LbTitle", lb.transform, "LEADERBOARD", FontKind.Title, 40, Ink, TextAnchor.MiddleCenter, mid, new Vector2(0, 168), new Vector2(560, 60));
+        Txt("LbSub", lb.transform, "TOP 5 FREE STYLE SCORES", FontKind.Bold, 22, new Color(Ink.r, Ink.g, Ink.b, 0.6f), TextAnchor.MiddleCenter, mid, new Vector2(0, 125), new Vector2(560, 34));
+        ui.leaderboardText = Txt("LbText", lb.transform, "", FontKind.Bold, 28, Ink, TextAnchor.UpperLeft, mid, new Vector2(0, -60), new Vector2(520, 320));
+        ui.leaderboardText.supportRichText = true;
+        Btn("Back", lb.transform, "BACK", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(300, 80), new Color(0.45f, 0.5f, 0.58f), ui.Back, 34);
+        ui.leaderboardPanel = lb;
 
         // footer (team credits)
         Txt("Credits", c, "Muhammad Abbas  •  Malik Muhammad Danish  •  Syed Hassan Shah\nGame Programming – Riphah International University",
@@ -486,6 +553,8 @@ public static partial class PaintStrikeBuilder
         var sh = card.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.25f); sh.effectDistance = new Vector2(0, -10);
         ui.titleBackground = Img("Title_BG", card.transform, new Vector2(0.5f, 1), new Vector2(0, -80), new Vector2(700, 120), Green, "button_round");
         ui.titleText = Txt("Title", ui.titleBackground.transform, "MISSION COMPLETE", FontKind.Title, 58, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(690, 110), true);
+        ui.starsText = Txt("Stars", card.transform, "", FontKind.Bold, 60, new Color(1f, 0.75f, 0.1f), TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0, -230), new Vector2(400, 70), true);
+        ui.starsText.supportRichText = true;
         ui.reasonText = Txt("Reason", card.transform, "Destination reached!", FontKind.Bold, 34, Ink, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0, -180), new Vector2(700, 60));
         ui.statsText = Txt("Stats", card.transform, "SCORE 0", FontKind.Bold, 38, Ink, TextAnchor.UpperCenter, new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(600, 330));
         ui.nextButton = Btn("Next", card.transform, "NEXT LEVEL", new Vector2(0.5f, 0), new Vector2(0, 280), new Vector2(480, 90), Green, ui.NextLevel);

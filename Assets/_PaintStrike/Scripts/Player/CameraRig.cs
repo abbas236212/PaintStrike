@@ -9,6 +9,7 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(Camera))]
 public class CameraRig : MonoBehaviour
 {
+    public static CameraRig Instance;
     public Transform target;                      // the player
     public bool firstPerson = false;
 
@@ -43,7 +44,48 @@ public class CameraRig : MonoBehaviour
     float recoil;          // extra pitch from recoil (recovers over time)
     float aimBlend;
 
-    void Awake() { cam = GetComponent<Camera>(); }
+    // shake / victory orbit / intro fly-over
+    float shakeTime, shakeStrength;
+    bool orbiting; float orbitAngle;
+    public bool IntroPlaying { get; private set; }
+
+    void Awake() { cam = GetComponent<Camera>(); Instance = this; }
+
+    /// Camera shake (recoil, explosions).
+    public void Shake(float strength, float time = 0.25f)
+    {
+        shakeStrength = Mathf.Max(shakeStrength, strength);
+        shakeTime = Mathf.Max(shakeTime, time);
+    }
+
+    /// Explosion shake that gets weaker with distance from the player.
+    public static void ShakeAt(Vector3 position, float strength)
+    {
+        if (Instance == null || Instance.target == null) return;
+        float d = Vector3.Distance(position, Instance.target.position);
+        if (d < 25f) Instance.Shake(strength * (1f - d / 25f), 0.4f);
+    }
+
+    /// Victory: slowly circle around the player.
+    public void StartVictoryOrbit() { orbiting = true; orbitAngle = Yaw + 180f; }
+
+    /// Mission intro: fly from above the flag down to the player (3 seconds).
+    public System.Collections.IEnumerator PlayIntro(Vector3 destination, float duration)
+    {
+        IntroPlaying = true;
+        Vector3 startPos = destination + new Vector3(0f, 40f, -30f);
+        Quaternion startRot = Quaternion.LookRotation(destination - startPos);
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / duration)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t);
+            Quaternion rot = Quaternion.Euler(Pitch, Yaw, 0f);
+            Vector3 endPos = target.position + Vector3.up * tpOffset.y + rot * new Vector3(tpOffset.x, 0f, tpOffset.z);
+            transform.position = Vector3.Lerp(startPos, endPos, k);
+            transform.rotation = Quaternion.Slerp(startRot, rot, k);
+            yield return null;
+        }
+        IntroPlaying = false;
+    }
 
     /// Called by GameManager after the player is spawned.
     public void Attach(PlayerController p)
@@ -68,7 +110,15 @@ public class CameraRig : MonoBehaviour
 
     void LateUpdate()
     {
-        if (target == null) return;
+        if (target == null || IntroPlaying) return;
+        if (orbiting)
+        {
+            orbitAngle += 35f * Time.unscaledDeltaTime;
+            Vector3 c = target.position + Vector3.up * 1.2f;
+            transform.position = c + Quaternion.Euler(15f, orbitAngle, 0f) * new Vector3(0f, 0f, -4.5f);
+            transform.LookAt(c);
+            return;
+        }
         recoil = Mathf.Lerp(recoil, 0f, 10f * Time.deltaTime);
         aimBlend = Mathf.MoveTowards(aimBlend, Aiming ? 1f : 0f, 6f * Time.deltaTime);
         crouchBlend = Mathf.MoveTowards(crouchBlend, Crouched ? 1f : 0f, 5f * Time.deltaTime);
@@ -91,6 +141,15 @@ public class CameraRig : MonoBehaviour
             transform.position = desired;
         }
         transform.rotation = rot;
+
+        // camera shake
+        if (shakeTime > 0f)
+        {
+            shakeTime -= Time.deltaTime;
+            transform.position += Random.insideUnitSphere * shakeStrength * 0.15f;
+            transform.rotation *= Quaternion.Euler(Random.Range(-1f, 1f) * shakeStrength, Random.Range(-1f, 1f) * shakeStrength, 0f);
+            if (shakeTime <= 0f) shakeStrength = 0f;
+        }
 
         // zoom (field of view)
         float targetFov = Mathf.Lerp(BaseFov, AimZoomFov, aimBlend);

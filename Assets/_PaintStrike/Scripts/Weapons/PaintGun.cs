@@ -40,6 +40,7 @@ public class PaintGun : MonoBehaviour
     [Header("Power-up (Paint Rage)")]
     public float damageMultiplier = 1f;
     public float fireRateMultiplier = 1f;
+    public float rangeMultiplier = 1f;     // Long Range power: faster balls fly further
     public Color powerColor = new Color(1f, 0.8f, 0.1f);
 
     [Header("Weapons (slot 0 is the default)")]
@@ -104,9 +105,11 @@ public class PaintGun : MonoBehaviour
             if (ballCol != null && ownerColliders != null)
                 foreach (var c in ownerColliders) if (c != null) Physics.IgnoreCollision(ballCol, c);
             bool powered = damageMultiplier > 1f;
-            ball.Launch(dir * w.muzzleSpeed + Vector3.up * 0.6f, team, w.damage * damageMultiplier, powered ? powerColor : paintColor);
+            powered = powered || rangeMultiplier > 1f;
+            ball.Launch(dir * w.muzzleSpeed * rangeMultiplier + Vector3.up * 0.6f, team, w.damage * damageMultiplier, powered ? powerColor : paintColor);
         }
 
+        if (team == Team.Player) StartCoroutine(MuzzleFlash());
         if (muzzleFxPrefab != null)
         {
             GameObject fx = Instantiate(muzzleFxPrefab, muzzle.position, muzzle.rotation);
@@ -157,6 +160,22 @@ public class PaintGun : MonoBehaviour
     {
         foreach (var w in weapons) w.reserveAmmo += w.magSize * 2;
         OnAmmoChanged?.Invoke();
+    }
+
+    // short light flash at the muzzle (makes shooting feel real)
+    Light flashLight;
+    IEnumerator MuzzleFlash()
+    {
+        if (flashLight == null)
+        {
+            flashLight = new GameObject("Muzzle_Flash").AddComponent<Light>();
+            flashLight.type = LightType.Point; flashLight.range = 5f; flashLight.intensity = 3f;
+        }
+        flashLight.color = Color.Lerp(paintColor, Color.white, 0.5f);
+        flashLight.transform.position = muzzle.position;
+        flashLight.enabled = true;
+        yield return new WaitForSeconds(0.04f);
+        flashLight.enabled = false;
     }
 
     void OnDisable() { IsReloading = false; }

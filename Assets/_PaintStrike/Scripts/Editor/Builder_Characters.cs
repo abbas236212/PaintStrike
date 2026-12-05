@@ -257,7 +257,7 @@ public static partial class PaintStrikeBuilder
         var root = new GameObject("Player");
         var cc = root.AddComponent<CharacterController>();
         cc.height = 1.8f; cc.radius = 0.35f; cc.center = new Vector3(0, 0.92f, 0); cc.stepOffset = 0.4f; cc.skinWidth = 0.05f;
-        var h = root.AddComponent<Health>(); h.team = Team.Player; h.maxHealth = 100f;
+        var h = root.AddComponent<Health>(); h.team = Team.Player; h.maxHealth = 100f; h.headHeight = 1.5f;
 
         var ch = BuildCharacter(root, 1.8f, null, "Player", PlayerModelYaw);
         ch.anim.footsteps = true;
@@ -281,6 +281,7 @@ public static partial class PaintStrikeBuilder
         var crouch = root.AddComponent<CrouchPose>();
         var pc = root.AddComponent<PlayerController>();
         pc.crouchPose = crouch;
+        pc.grenadePrefab = LoadPrefab<PaintGrenade>("Paint_Grenade");
         pc.controls = AssetDatabase.LoadAssetAtPath<InputActionAsset>(Root + "/PaintStrikeControls.inputactions");
         pc.bodyRoot = ch.body; pc.gun = gun; pc.arms = ch.arms; pc.anim = ch.anim;
 
@@ -299,7 +300,7 @@ public static partial class PaintStrikeBuilder
         var agent = root.AddComponent<NavMeshAgent>();
         agent.radius = 0.4f * scale; agent.height = 1.8f * scale; agent.speed = boss ? 3.2f : 3.5f;
         agent.angularSpeed = 540f; agent.acceleration = 14f; agent.stoppingDistance = 0.5f;
-        var h = root.AddComponent<Health>(); h.team = Team.Enemy; h.maxHealth = boss ? 650f : 100f;
+        var h = root.AddComponent<Health>(); h.team = Team.Enemy; h.maxHealth = boss ? 650f : 100f; h.headHeight = 1.5f * scale;
 
         var ch = BuildCharacter(root, 1.8f * scale, boss ? BossTint : BotTint, boss ? "Boss" : "Bot", BotModelYaw);
         if (boss)
@@ -327,6 +328,8 @@ public static partial class PaintStrikeBuilder
         ai.statueMaterial = M(boss ? "Statue_Gold" : "Statue_Marble");
         ai.pedestalPrefab = LoadPrefabGO("Statue_Pedestal");
         ai.eliminateFx = paintExplosion;
+        ai.grenadePrefab = LoadPrefab<PaintGrenade>("Paint_Grenade");
+        ai.grenadeDamage = boss ? 55f : 35f;
         ai.lootPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo"), LoadPrefab<Pickup>("Pickup_Power") };
 
         SetLayer(root, "Enemy");

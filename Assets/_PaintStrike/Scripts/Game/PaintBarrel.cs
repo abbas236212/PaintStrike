@@ -45,6 +45,7 @@ public class PaintBarrel : MonoBehaviour
             Destroy(fx, 3f);
         }
         if (AudioManager.Instance != null) AudioManager.PlayAt(AudioManager.Instance.explode, c, 1f);
+        CameraRig.ShakeAt(c, 0.8f);
         if (GameManager.Instance != null) GameManager.Instance.AddScore(20);
         Destroy(gameObject);
     }

@@ -14,16 +14,21 @@ public class MainMenuUI : MonoBehaviour
     public GameObject levelPanel;
     public GameObject settingsPanel;
     public GameObject howToPanel;
+    public GameObject leaderboardPanel;
+    public Text leaderboardText;
 
     [Header("Level select")]
     public Button[] levelButtons;      // 5 buttons
     public GameObject[] levelLocks;    // lock icons
+    public Text[] levelStars;          // best stars per level
     public Text highScoreText;
 
     [Header("Settings")]
     public Slider volumeSlider;
     public Slider sensitivitySlider;
     public Text graphicsText;
+    public Text difficultyText;
+    public InputField nameInput;
 
     static readonly string[] graphicsNames = { "LOW", "MEDIUM", "HIGH" };
 
@@ -37,12 +42,14 @@ public class MainMenuUI : MonoBehaviour
         if (volumeSlider) { volumeSlider.value = GameSession.Volume; volumeSlider.onValueChanged.AddListener(v => GameSession.Volume = v); }
         if (sensitivitySlider) { sensitivitySlider.value = GameSession.Sensitivity; sensitivitySlider.onValueChanged.AddListener(v => GameSession.Sensitivity = v); }
         RefreshGraphics();
+        RefreshDifficulty();
         RefreshLevels();
+        if (nameInput) { nameInput.text = GameSession.PlayerName; nameInput.onEndEdit.AddListener(v => GameSession.PlayerName = v); }
     }
 
     void ShowPanel(GameObject p)
     {
-        foreach (var x in new[] { mainPanel, modePanel, levelPanel, settingsPanel, howToPanel })
+        foreach (var x in new[] { mainPanel, modePanel, levelPanel, settingsPanel, howToPanel, leaderboardPanel })
             if (x) x.SetActive(x == p);
     }
 
@@ -59,7 +66,7 @@ public class MainMenuUI : MonoBehaviour
     {
         Click();
         GameSession.Mode = GameMode.FreeStyle;
-        SceneManager.LoadScene(GameSession.GameplayScene);
+        SceneLoader.Load(GameSession.GameplayScene);
     }
 
     public void PlayLevel(int level)
@@ -68,7 +75,7 @@ public class MainMenuUI : MonoBehaviour
         Click();
         GameSession.Mode = GameMode.Mission;
         GameSession.Level = level;
-        SceneManager.LoadScene(GameSession.GameplayScene);
+        SceneLoader.Load(GameSession.GameplayScene);
     }
 
     void RefreshLevels()
@@ -78,6 +85,11 @@ public class MainMenuUI : MonoBehaviour
             bool open = i + 1 <= GameSession.UnlockedLevel;
             levelButtons[i].interactable = open;
             if (i < levelLocks.Length && levelLocks[i]) levelLocks[i].SetActive(!open);
+            if (levelStars != null && i < levelStars.Length && levelStars[i])
+            {
+                int st = GameSession.GetStars(i + 1);
+                levelStars[i].text = open ? new string('★', st) + "<color=#FFFFFF55>" + new string('★', 3 - st) + "</color>" : "";
+            }
         }
     }
 
@@ -88,6 +100,28 @@ public class MainMenuUI : MonoBehaviour
         RefreshGraphics();
     }
 
+    static readonly string[] difficultyNames = { "EASY", "NORMAL", "HARD" };
+    public void CycleDifficulty()
+    {
+        Click();
+        GameSession.Difficulty = (GameSession.Difficulty + 1) % 3;
+        RefreshDifficulty();
+    }
+    void RefreshDifficulty() { if (difficultyText) difficultyText.text = "DIFFICULTY: " + difficultyNames[GameSession.Difficulty]; }
+
+    public void OpenLeaderboard()
+    {
+        Click();
+        var list = Leaderboard.Load();
+        string t = "";
+        for (int i = 0; i < 5; i++)
+            t += i < list.Count
+                ? (i + 1) + ".  " + list[i].name + "   <b>" + list[i].score.ToString("N0") + "</b>   (wave " + list[i].wave + ", " + list[i].date + ")\n\n"
+                : (i + 1) + ".  ---\n\n";
+        if (leaderboardText) leaderboardText.text = t;
+        ShowPanel(leaderboardPanel);
+    }
+
     void RefreshGraphics() { if (graphicsText) graphicsText.text = "GRAPHICS: " + graphicsNames[GameSession.Graphics]; }
 
     public void ResetProgress()
@@ -95,6 +129,8 @@ public class MainMenuUI : MonoBehaviour
         Click();
         GameSession.UnlockedLevel = 1;
         GameSession.HighScore = 0;
+        Leaderboard.Clear();
+        for (int i = 1; i <= GameSession.MaxLevel; i++) PlayerPrefs.DeleteKey("PS_Stars_" + i);
         if (highScoreText) highScoreText.text = "HIGH SCORE: 0";
         RefreshLevels();
     }

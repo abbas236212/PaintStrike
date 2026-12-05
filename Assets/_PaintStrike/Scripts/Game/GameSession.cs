@@ -57,6 +57,30 @@ public static class GameSession
         set => PlayerPrefs.SetFloat("PS_Sensitivity", value);
     }
 
+    public static int LastStars;
+
+    // 0 = Easy, 1 = Normal, 2 = Hard  (changes enemy damage and health)
+    public static int Difficulty
+    {
+        get => PlayerPrefs.GetInt("PS_Difficulty", 1);
+        set => PlayerPrefs.SetInt("PS_Difficulty", Mathf.Clamp(value, 0, 2));
+    }
+    public static float EnemyDamageMultiplier => Difficulty == 0 ? 0.6f : (Difficulty == 1 ? 1f : 1.4f);
+    public static float EnemyHealthMultiplier => Difficulty == 0 ? 0.8f : (Difficulty == 1 ? 1f : 1.25f);
+
+    public static string PlayerName
+    {
+        get => PlayerPrefs.GetString("PS_PlayerName", "PLAYER");
+        set => PlayerPrefs.SetString("PS_PlayerName", string.IsNullOrWhiteSpace(value) ? "PLAYER" : value.Trim().ToUpper());
+    }
+
+    // best stars (0-3) for each mission level
+    public static int GetStars(int level) => PlayerPrefs.GetInt("PS_Stars_" + level, 0);
+    public static void SaveStars(int level, int stars)
+    {
+        if (stars > GetStars(level)) { PlayerPrefs.SetInt("PS_Stars_" + level, stars); PlayerPrefs.Save(); }
+    }
+
     // 0 = Low, 1 = Medium, 2 = High  (performance vs graphics, CCPC 1)
     public static int Graphics
     {

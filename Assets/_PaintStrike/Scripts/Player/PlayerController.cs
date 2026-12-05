@@ -35,7 +35,7 @@ public class PlayerController : MonoBehaviour
 
     public Health Health { get; private set; }
 
-    InputAction move, look, fire, aim, reload, jump, sprint, switchView, pause, switchWeapon, w1, w2, w3, crouch;
+    InputAction move, look, fire, aim, reload, jump, sprint, switchView, pause, switchWeapon, w1, w2, w3, crouch, grenadeAction;
     bool crouching;
     float standHeight;
     CharacterController cc;
@@ -62,6 +62,7 @@ public class PlayerController : MonoBehaviour
         switchWeapon = map.FindAction("SwitchWeapon");
         w1 = map.FindAction("Weapon1"); w2 = map.FindAction("Weapon2"); w3 = map.FindAction("Weapon3");
         crouch = map.FindAction("Crouch");
+        grenadeAction = map.FindAction("Grenade");
         standHeight = cc.height;
     }
 
@@ -79,7 +80,8 @@ public class PlayerController : MonoBehaviour
     {
         var gm = GameManager.Instance;
         if (pause.WasPressedThisFrame() && gm != null) gm.TogglePause();
-        if (Time.timeScale == 0f || Health.IsDead || (gm != null && gm.IsOver)) { anim?.SetMove(Vector3.zero); return; }
+        bool locked = cameraRig.IntroPlaying || (gm != null && gm.IsOver);
+        if (Time.timeScale == 0f || Health.IsDead || locked) { anim?.SetMove(Vector3.zero); return; }
 
         UpdatePower();
 
@@ -108,7 +110,7 @@ public class PlayerController : MonoBehaviour
         if (crouching && (sprinting || jump.WasPressedThisFrame())) SetCrouch(false);
 
         // ---- Move ----
-        float speed = crouching ? crouchSpeed : (aiming ? aimWalkSpeed : (sprinting ? sprintSpeed : walkSpeed));
+        float speed = (crouching ? crouchSpeed : (aiming ? aimWalkSpeed : (sprinting ? sprintSpeed : walkSpeed))) * speedMultiplier;
         Vector3 wish = transform.right * input.x + transform.forward * input.y;
         if (wish.sqrMagnitude > 1f) wish.Normalize();
 
@@ -126,9 +128,11 @@ public class PlayerController : MonoBehaviour
         if (wantFire && !sprinting && gun.TryFire(aimPoint))
         {
             cameraRig.AddRecoil(gun.Current.recoil);
+            cameraRig.Shake(gun.Current.recoil * 0.15f, 0.08f);
             aimHoldTimer = 1.2f;
         }
         if (reload.WasPressedThisFrame()) gun.StartReload();
+        if (grenadeAction.WasPressedThisFrame()) ThrowGrenade(aimPoint);
 
         // raise the gun when aiming or shooting, lower it when running around
         aimHoldTimer -= Time.deltaTime;
@@ -174,28 +178,80 @@ public class PlayerController : MonoBehaviour
 
     // pickups call these
     public void AddHealth(float amount) => Health.Heal(amount);
-    public void AddAmmo() => gun.AddAmmo();
+    public void AddAmmo() { gun.AddAmmo(); grenades = Mathf.Min(grenades + 2, maxGrenades); }
 
-    // ---- Power-up: Paint Rage (double damage + faster fire for some seconds) ----
+    // ---- POWERS (earned by kills) ----
+    //  Long Range : balls fly 1.8x faster/further      (after ~15 kills)
+    //  Speed      : run 1.5x faster                    (after ~15 kills)
+    //  Mega Damage: 3x damage, rare                    (after ~40 kills)
+    public enum Power { None, LongRange, Speed, MegaDamage }
+    public Power ActivePower { get; private set; }
     public float PowerTimeLeft { get; private set; }
-    public void ActivatePower(float seconds)
+    public float powerDuration = 35f;
+    int nextPowerAt = 15;          // kills needed for the next power
+    bool megaGiven;
+    float speedMultiplier = 1f;
+
+    public string PowerName => ActivePower == Power.LongRange ? "LONG RANGE" : ActivePower == Power.Speed ? "SPEED BOOST" : ActivePower == Power.MegaDamage ? "MEGA DAMAGE" : "";
+
+    /// GameManager calls this after every kill.
+    public void OnKill(int totalKills)
     {
-        PowerTimeLeft = Mathf.Max(PowerTimeLeft, 0f) + seconds;   // picking more adds time
-        gun.damageMultiplier = 2f;
-        gun.fireRateMultiplier = 1.5f;
-        if (HUD.Instance != null) HUD.Instance.ShowBanner("PAINT RAGE!");
+        if (!megaGiven && totalKills >= 40) { megaGiven = true; ActivatePower(Power.MegaDamage); return; }
+        if (totalKills >= nextPowerAt)
+        {
+            nextPowerAt = totalKills + Random.Range(15, 21);
+            ActivatePower(Random.value < 0.5f ? Power.LongRange : Power.Speed);
+        }
+    }
+
+    public void ActivatePower(Power p)
+    {
+        ResetPower();
+        ActivePower = p;
+        PowerTimeLeft = p == Power.MegaDamage ? 30f : powerDuration;
+        if (p == Power.LongRange) gun.rangeMultiplier = 1.8f;
+        if (p == Power.Speed) speedMultiplier = 1.5f;
+        if (p == Power.MegaDamage) gun.damageMultiplier = 3f;
+        if (HUD.Instance != null) HUD.Instance.ShowBanner("POWER: " + PowerName + "!");
+        if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.streak, 0.9f);
+    }
+
+    void ResetPower()
+    {
+        gun.rangeMultiplier = 1f;
+        gun.damageMultiplier = 1f;
+        speedMultiplier = 1f;
+        ActivePower = Power.None;
     }
 
     void UpdatePower()
     {
-        if (PowerTimeLeft <= 0f) return;
+        if (ActivePower == Power.None) return;
         PowerTimeLeft -= Time.deltaTime;
         if (PowerTimeLeft <= 0f)
         {
             PowerTimeLeft = 0f;
-            gun.damageMultiplier = 1f;
-            gun.fireRateMultiplier = 1f;
-            if (HUD.Instance != null) HUD.Instance.ShowToast("PAINT RAGE ENDED");
+            if (HUD.Instance != null) HUD.Instance.ShowToast(PowerName + " ENDED");
+            ResetPower();
         }
+    }
+
+    // ---- PAINT GRENADES (G) ----
+    [Header("Grenades")]
+    public PaintGrenade grenadePrefab;
+    public int grenades = 3;
+    public int maxGrenades = 5;
+    float nextGrenade;
+
+    void ThrowGrenade(Vector3 aimPoint)
+    {
+        if (grenades <= 0 || grenadePrefab == null || Time.time < nextGrenade) return;
+        grenades--;
+        nextGrenade = Time.time + 0.8f;
+        Vector3 from = transform.position + Vector3.up * 1.6f + transform.forward * 0.6f;
+        Vector3 dir = (aimPoint - from).normalized;
+        var g = Instantiate(grenadePrefab, from, Quaternion.identity);
+        g.Throw(dir * 16f + Vector3.up * 4f, Team.Player, gun.paintColor, GetComponentsInChildren<Collider>());
     }
 }

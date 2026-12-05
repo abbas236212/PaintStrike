@@ -134,6 +134,21 @@ public static partial class PaintStrikeBuilder
         return b;
     }
 
+    /// Text input box (used for the player name).
+    public static InputField MakeInput(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
+    {
+        var bg = Img(name, parent, anchor, pos, size, new Color(0, 0, 0, 0.08f), "button_round", true);
+        var input = bg.gameObject.AddComponent<InputField>();
+        var text = Txt("Text", bg.transform, "", FontKind.Bold, 30, Ink, TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(30, 6));
+        text.supportRichText = false;
+        var ph = Txt("Placeholder", bg.transform, "TYPE YOUR NAME", FontKind.Bold, 30, new Color(Ink.r, Ink.g, Ink.b, 0.35f), TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(30, 6));
+        input.textComponent = text;
+        input.placeholder = ph;
+        input.characterLimit = 12;
+        input.targetGraphic = bg;
+        return input;
+    }
+
     public static Slider MakeSlider(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, float min, float max, Color fill)
     {
         var rt = Rect(name, parent, anchor, anchor, pos, size);

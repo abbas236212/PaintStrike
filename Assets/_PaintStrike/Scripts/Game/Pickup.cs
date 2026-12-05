@@ -28,7 +28,7 @@ public class Pickup : MonoBehaviour
             player.AddHealth(healthAmount);
         }
         else if (kind == Kind.Ammo) player.AddAmmo();
-        else player.ActivatePower(powerDuration);
+        else player.ActivatePower(PlayerController.Power.MegaDamage);
 
         if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.pickup);
         if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : (kind == Kind.Ammo ? "+ AMMO (ALL WEAPONS)" : "PAINT RAGE!  DOUBLE DAMAGE " + powerDuration + "s"));
