@@ -11,9 +11,10 @@ public class Pickup : MonoBehaviour
     public Kind kind = Kind.Health;
     public float healthAmount = 35f;
     public int ammoAmount = 60;
-    public float lifeTime = 40f;
+    public float lifeTime = 40f;          // 0 = never disappears
+    public float respawnTime = 0f;        // > 0: map pickups come back after this many seconds
 
-    void Start() { Destroy(gameObject, lifeTime); }
+    void Start() { if (lifeTime > 0f) Destroy(gameObject, lifeTime); }
 
     void OnTriggerEnter(Collider other)
     {
@@ -30,6 +31,17 @@ public class Pickup : MonoBehaviour
         if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.pickup);
         if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : "+ AMMO (ALL WEAPONS)");
         if (GameManager.Instance != null) GameManager.Instance.AddScore(25);
-        Destroy(gameObject);
+        if (respawnTime > 0f) StartCoroutine(Respawn());
+        else Destroy(gameObject);
+    }
+
+    // hide the box, wait, then show it again (fixed health/ammo spots on the map)
+    System.Collections.IEnumerator Respawn()
+    {
+        GetComponent<Collider>().enabled = false;
+        foreach (Transform child in transform) child.gameObject.SetActive(false);
+        yield return new WaitForSeconds(respawnTime);
+        foreach (Transform child in transform) child.gameObject.SetActive(true);
+        GetComponent<Collider>().enabled = true;
     }
 }

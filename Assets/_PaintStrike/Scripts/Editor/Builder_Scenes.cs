@@ -128,6 +128,24 @@ public static partial class PaintStrikeBuilder
             b.transform.position = p;
         }
 
+        // fixed health / ammo boxes around the map (respawn 30 s after being taken)
+        var boxes = new GameObject("Map_Pickups").transform;
+        var healthPrefab = LoadPrefabGO("Pickup_Health");
+        var ammoPrefab = LoadPrefabGO("Pickup_Ammo");
+        var rr = new System.Random(55);
+        int placed = 0;
+        for (int i = 0; i < 200 && placed < 26; i++)
+        {
+            Vector3 p = new Vector3((float)rr.NextDouble() * 180f - 90f, 0f, (float)rr.NextDouble() * 180f - 90f);
+            if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas) || hit.position.y > 0.5f) continue;
+            bool isHealth = placed % 3 != 2;   // 2 health : 1 ammo
+            var box = (GameObject)PrefabUtility.InstantiatePrefab(isHealth ? healthPrefab : ammoPrefab, boxes);
+            box.transform.position = hit.position + Vector3.up * 0.05f;
+            var pk = box.GetComponent<Pickup>();
+            pk.lifeTime = 0f; pk.respawnTime = 30f;
+            placed++;
+        }
+
         // camera with third/first person rig
         var cam = MakeCamera(new Vector3(0, 3, -10), Quaternion.identity);
         var rig = cam.gameObject.AddComponent<CameraRig>();

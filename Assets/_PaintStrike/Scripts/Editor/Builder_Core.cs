@@ -230,6 +230,9 @@ public static partial class PaintStrikeBuilder
         Mat("Gun_Blue", new Color(0.15f, 0.6f, 1f), null, 0.6f);
         Mat("Gun_Orange", new Color(1f, 0.45f, 0.1f), null, 0.6f);
         Mat("Paintball", Color.white, null, 0.85f);
+        Mat("Statue_Marble", new Color(0.88f, 0.87f, 0.84f), "concrete", 0.55f);
+        Mat("Statue_Gold", new Color(1f, 0.76f, 0.22f), null, 0.75f, 0.9f);
+        Mat("Pedestal_Stone", new Color(0.35f, 0.36f, 0.4f), "concrete", 0.3f);
         Mat("Barrel", new Color(1f, 0.82f, 0.1f), null, 0.5f, 0.2f);
         Mat("Pickup_Health", new Color(0.97f, 0.97f, 0.97f), null, 0.6f);
         Mat("Pickup_Red", new Color(0.92f, 0.15f, 0.15f), null, 0.5f);

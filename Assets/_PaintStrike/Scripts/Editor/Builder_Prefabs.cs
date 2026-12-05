@@ -66,6 +66,20 @@ public static partial class PaintStrikeBuilder
         return AnimatorController.CreateAnimatorControllerAtPathWithClip(ctrlPath, clip);
     }
 
+    static GameObject paintExplosion;
+
+    // statue pedestal: dark stone base + gold ring
+    static void BuildPedestal()
+    {
+        var go = new GameObject("Statue_Pedestal");
+        Prim(PrimitiveType.Cylinder, "Base", go.transform, Vector3.up * 0.12f, new Vector3(1.25f, 0.12f, 1.25f), "Pedestal_Stone");
+        Prim(PrimitiveType.Cylinder, "Top", go.transform, Vector3.up * 0.29f, new Vector3(1.05f, 0.06f, 1.05f), "Pedestal_Stone");
+        Prim(PrimitiveType.Cylinder, "Gold_Ring", go.transform, Vector3.up * 0.235f, new Vector3(1.1f, 0.012f, 1.1f), "Statue_Gold");
+        Prim(PrimitiveType.Cube, "Plaque", go.transform, new Vector3(0, 0.12f, 0.62f), new Vector3(0.45f, 0.14f, 0.02f), "Statue_Gold");
+        var col = go.AddComponent<BoxCollider>(); col.size = new Vector3(1.2f, 0.35f, 1.2f); col.center = Vector3.up * 0.175f;
+        Save(go, "Statue_Pedestal");
+    }
+
     // ------------------------------------------------------------------ PREFABS
     static GameObject muzzlePuff;
 
@@ -77,7 +91,9 @@ public static partial class PaintStrikeBuilder
         var ball = BuildPaintball(splat, particle.Item1);
         BuildPickups();
         BuildBarrel(splat, particle.Item2);
+        paintExplosion = particle.Item2;
         BuildDestination();
+        BuildPedestal();
         BuildPlayer(ball);
         BuildBot(ball, false);
         BuildBot(ball, true);

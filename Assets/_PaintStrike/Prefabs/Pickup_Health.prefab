@@ -491,6 +491,7 @@ MonoBehaviour:
   healthAmount: 35
   ammoAmount: 60
   lifeTime: 40
+  respawnTime: 0
 --- !u!1 &8579870759615395825
 GameObject:
   m_ObjectHideFlags: 0

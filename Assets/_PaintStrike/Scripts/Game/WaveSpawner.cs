@@ -101,6 +101,7 @@ public class WaveSpawner : MonoBehaviour
         if (bot == null) return false;
         bot.Configure(speed, fireRate, damage, health, accuracy);
         bot.huntPlayer = true;
+        bot.statueLifeTime = 20f;   // statues sink after 20 s in Free Style
         bot.sightRange = 120f;
         bot.OnBotDied += b => { alive.Remove(b); WaveLeft--; };
         alive.Add(bot);

@@ -43,10 +43,6 @@ public class PlayerController : MonoBehaviour
     float aimHoldTimer;                 // keeps the gun raised for a moment after shooting
     float lastHitTime = -100f;
 
-    [Header("Health regen")]
-    public float regenDelay = 5f;       // seconds without being hit
-    public float regenPerSecond = 6f;
-
     void Awake()
     {
         Instance = this;
@@ -84,10 +80,6 @@ public class PlayerController : MonoBehaviour
         var gm = GameManager.Instance;
         if (pause.WasPressedThisFrame() && gm != null) gm.TogglePause();
         if (Time.timeScale == 0f || Health.IsDead || (gm != null && gm.IsOver)) { anim?.SetMove(Vector3.zero); return; }
-
-        // ---- Health regen (after a few seconds without damage) ----
-        if (Time.time - lastHitTime > regenDelay && Health.Current < Health.maxHealth)
-            Health.Heal(regenPerSecond * Time.deltaTime);
 
         // ---- Look ----
         cameraRig.AddLook(look.ReadValue<Vector2>());

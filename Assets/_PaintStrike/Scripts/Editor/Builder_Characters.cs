@@ -324,6 +324,11 @@ public static partial class PaintStrikeBuilder
         ai.sightRange = boss ? 70f : 40f; ai.attackRange = boss ? 30f : 22f;
         ai.sightMask = ~LayerMask.GetMask("Enemy", "Paintball", "Ignore Raycast", "Minimap");
 
+        ai.statueMaterial = M(boss ? "Statue_Gold" : "Statue_Marble");
+        ai.pedestalPrefab = LoadPrefabGO("Statue_Pedestal");
+        ai.eliminateFx = paintExplosion;
+        ai.lootPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo") };
+
         SetLayer(root, "Enemy");
         ai.minimapIcon = MinimapIcon(root.transform, boss ? "Icon_Boss" : "Icon_Enemy", boss ? 10f : 6f);
         Save(root, boss ? "Boss" : "Bot");

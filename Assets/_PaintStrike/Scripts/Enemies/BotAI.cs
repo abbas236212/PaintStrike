@@ -34,6 +34,13 @@ public class BotAI : MonoBehaviour
     public Transform eyes;
     public GameObject minimapIcon;
 
+    [Header("When eliminated: turn into a statue")]
+    public Material statueMaterial;      // marble for bots, gold for the boss
+    public GameObject pedestalPrefab;
+    public GameObject eliminateFx;
+    public Pickup[] lootPrefabs;         // health / ammo dropped next to the statue
+    public float statueLifeTime = 0f;    // 0 = stays forever (Mission), Free Style removes it
+
     public State CurrentState { get; private set; } = State.Patrol;
     public event Action<BotAI> OnBotDied;
 
@@ -189,7 +196,7 @@ public class BotAI : MonoBehaviour
         anim?.StopAll();
         OnBotDied?.Invoke(this);
         if (GameManager.Instance != null) GameManager.Instance.OnBotKilled(this);
-        StartCoroutine(FallOver());
+        StartCoroutine(BecomeStatue());
     }
 
     // flash white for a moment when hit (visual feedback)
@@ -204,22 +211,57 @@ public class BotAI : MonoBehaviour
         foreach (var r in renderers) if (r != null) r.SetPropertyBlock(null);
     }
 
-    // simple death animation: fall backwards and sink into the ground
-    IEnumerator FallOver()
+    /// Eliminated: the bot freezes in its pose and turns into a paint-splashed statue
+    /// on a pedestal (gold for the Boss). A health or ammo box drops next to it.
+    IEnumerator BecomeStatue()
     {
-        Quaternion start = transform.rotation;
-        Quaternion end = start * Quaternion.Euler(-85f, 0, 0);
-        for (float t = 0; t < 1f; t += Time.deltaTime * 2.5f)
+        if (eliminateFx != null)
         {
-            transform.rotation = Quaternion.Slerp(start, end, t);
-            yield return null;
+            var fx = Instantiate(eliminateFx, transform.position + Vector3.up * 1f, Quaternion.identity);
+            var ps = fx.GetComponent<ParticleSystem>();
+            if (ps != null) { var main = ps.main; main.startColor = gun.paintColor; }
+            Destroy(fx, 3f);
         }
-        yield return new WaitForSeconds(1.2f);
-        for (float t = 0; t < 1f; t += Time.deltaTime)
+        if (AudioManager.Instance != null) AudioManager.PlayAt(AudioManager.Instance.explode, transform.position, 0.6f);
+        yield return new WaitForSeconds(0.15f);
+
+        // swap every material (body + gun) to stone / gold
+        if (statueMaterial != null)
+            foreach (var r in GetComponentsInChildren<Renderer>())
+            {
+                if (r.gameObject == minimapIcon) continue;
+                var mats = new Material[r.sharedMaterials.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = statueMaterial;
+                r.sharedMaterials = mats;
+                r.SetPropertyBlock(null);
+            }
+
+        // stand the statue on a pedestal
+        if (pedestalPrefab != null)
         {
-            transform.position += Vector3.down * Time.deltaTime * 1.2f;
-            yield return null;
+            Instantiate(pedestalPrefab, transform.position, transform.rotation, transform);
+            transform.position += Vector3.up * 0.35f;
         }
-        Destroy(gameObject);
+        var body = GetComponent<Collider>();
+        if (body != null) body.enabled = true;   // the statue is solid (good cover!)
+
+        // loot drop
+        if (lootPrefabs != null && lootPrefabs.Length > 0 && UnityEngine.Random.value < (isBoss ? 1f : 0.6f))
+        {
+            Vector3 p = transform.position - Vector3.up * 0.35f + transform.forward * 1.3f;
+            Instantiate(lootPrefabs[UnityEngine.Random.Range(0, lootPrefabs.Length)], p, Quaternion.identity);
+        }
+
+        // Free Style: remove old statues after a while (keeps FPS high)
+        if (statueLifeTime > 0f)
+        {
+            yield return new WaitForSeconds(statueLifeTime);
+            for (float t = 0; t < 1f; t += Time.deltaTime * 0.5f)
+            {
+                transform.position += Vector3.down * Time.deltaTime * 1.2f;
+                yield return null;
+            }
+            Destroy(gameObject);
+        }
     }
 }
