@@ -59,6 +59,7 @@ public static partial class PaintStrikeBuilder
         EnsureLayer("Player");
         EnsureLayer("Enemy");
         EnsureLayer("Paintball");
+        EnsureLayer("Minimap");
 
         PlayerSettings.companyName = "Riphah GP Team";
         PlayerSettings.productName = "Paint Strike";
@@ -237,6 +238,25 @@ public static partial class PaintStrikeBuilder
         var glow = Mat("Destination_Glow", new Color(0.2f, 1f, 0.35f, 0.45f), null, 0.5f); MakeEmissive(glow, new Color(0.2f, 1f, 0.35f), 2f); MakeTransparent(glow);
         Mat("Flag_Pole", new Color(0.9f, 0.9f, 0.9f), null, 0.6f, 0.6f);
         var flag = Mat("Flag", new Color(0.2f, 1f, 0.35f), null, 0.3f); MakeEmissive(flag, new Color(0.2f, 1f, 0.35f), 1.2f);
+
+        // minimap icons (unlit, only seen by the minimap camera)
+        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        void Icon(string n, Color c, string sprite)
+        {
+            string path = Root + "/Materials/" + n + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, path); }
+            m.shader = unlit;
+            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/UI/Sprites/" + sprite + ".png"));
+            m.SetColor("_BaseColor", c);
+            MakeCutout(m);
+            EditorUtility.SetDirty(m);
+            mats[n] = m;
+        }
+        Icon("Icon_Player", new Color(0.2f, 0.65f, 1f), "icon_arrow");
+        Icon("Icon_Enemy", new Color(1f, 0.25f, 0.15f), "circle");
+        Icon("Icon_Boss", new Color(0.75f, 0f, 0.35f), "icon_skull");
+        Icon("Icon_Flag", new Color(0.2f, 1f, 0.35f), "icon_flag");
 
         // paint splats (cut-out so they look sharp)
         for (int i = 1; i <= 4; i++)

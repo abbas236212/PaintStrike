@@ -3,66 +3,103 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Paintball marker used by the player AND the bots.
-/// Handles fire rate, magazine, reload and spawning Paintball prefabs.
+/// Paintball gun used by the player AND the bots.
+/// The player has 3 weapons (Marker, Shotgun, Sniper) and switches with the mouse wheel or 1/2/3.
+/// Bots use only the first weapon slot.
 /// </summary>
 public class PaintGun : MonoBehaviour
 {
+    [Serializable]
+    public class Weapon
+    {
+        public string name = "MARKER";
+        public float damage = 34f;
+        public float fireRate = 7f;        // shots per second
+        public float spread = 0.6f;        // degrees
+        public float muzzleSpeed = 48f;
+        public int pellets = 1;            // shotgun fires many balls at once
+        public bool automatic = true;      // hold to fire
+        public int magSize = 30;
+        public int reserveAmmo = 120;
+        public float reloadTime = 1.4f;
+        public float zoomFov = 40f;        // field of view when aiming (right click)
+        public float recoil = 0.6f;        // camera kick (degrees)
+        public GameObject model;           // third-person model
+        public Transform muzzle;           // third-person muzzle
+        [HideInInspector] public int ammoInMag = -1;
+    }
+
     [Header("Setup")]
     public Paintball paintballPrefab;
-    public Transform muzzle;               // where balls come out
+    public Transform muzzle;               // current muzzle (changes with view / weapon)
     public Team team = Team.Player;
     public Color paintColor = new Color(0.1f, 0.6f, 1f);
-    public GameObject muzzleFxPrefab;      // small puff when firing
-
-    [Header("Stats")]
-    public float damage = 34f;
-    public float muzzleSpeed = 48f;
-    public float fireRate = 7f;            // shots per second
-    public float spread = 0.6f;            // degrees of random spread
-    public int magSize = 30;
-    public int reserveAmmo = 120;
+    public GameObject muzzleFxPrefab;
     public bool infiniteAmmo = false;      // bots never run out
-    public float reloadTime = 1.4f;
 
-    public int AmmoInMag { get; private set; }
+    [Header("Weapons (slot 0 is the default)")]
+    public Weapon[] weapons = { new Weapon() };
+
+    public int CurrentIndex { get; private set; }
+    public Weapon Current => weapons[CurrentIndex];
+    public int AmmoInMag => Current.ammoInMag;
+    public int ReserveAmmo => Current.reserveAmmo;
     public bool IsReloading { get; private set; }
     public event Action OnAmmoChanged;
+    public event Action<int> OnWeaponChanged;
 
     float nextFireTime;
     Collider[] ownerColliders;
 
     void Awake()
     {
-        AmmoInMag = magSize;
-        // our own colliders must never block our own paintballs
+        foreach (var w in weapons) w.ammoInMag = w.magSize;
         ownerColliders = GetComponentsInParent<Collider>();
-        if (ownerColliders.Length == 0 && transform.root != null)
-            ownerColliders = transform.root.GetComponentsInChildren<Collider>();
+        SelectWeapon(0, false);
     }
 
     public void SetOwnerColliders(Collider[] cols) { ownerColliders = cols; }
 
-    /// Try to shoot towards a world point. Returns true if a ball was fired.
+    /// Change weapon. Shows the right model and cancels a reload.
+    public void SelectWeapon(int index, bool playSound = true)
+    {
+        if (weapons.Length == 0) return;
+        index = (index % weapons.Length + weapons.Length) % weapons.Length;
+        StopAllCoroutines();
+        IsReloading = false;
+        CurrentIndex = index;
+        for (int i = 0; i < weapons.Length; i++)
+            if (weapons[i].model != null) weapons[i].model.SetActive(i == index);
+        if (weapons[index].muzzle != null) muzzle = weapons[index].muzzle;
+        nextFireTime = Time.time + 0.25f;
+        if (playSound && AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.switchWeapon, 0.7f);
+        OnWeaponChanged?.Invoke(index);
+        OnAmmoChanged?.Invoke();
+    }
+
+    public void NextWeapon(int direction) => SelectWeapon(CurrentIndex + direction);
+
+    /// Try to shoot towards a world point. Returns true if it fired.
     public bool TryFire(Vector3 targetPoint)
     {
+        var w = Current;
         if (IsReloading || Time.time < nextFireTime || muzzle == null) return false;
-        if (AmmoInMag <= 0) { StartReload(); return false; }
+        if (w.ammoInMag <= 0) { StartReload(); return false; }
 
-        nextFireTime = Time.time + 1f / fireRate;
-        AmmoInMag--;
+        nextFireTime = Time.time + 1f / w.fireRate;
+        w.ammoInMag--;
 
-        Vector3 dir = (targetPoint - muzzle.position).normalized;
-        // random spread so it feels like real paintball
-        dir = Quaternion.Euler(UnityEngine.Random.Range(-spread, spread), UnityEngine.Random.Range(-spread, spread), 0) * dir;
-
-        Paintball ball = Instantiate(paintballPrefab, muzzle.position, Quaternion.LookRotation(dir));
-        Collider ballCol = ball.GetComponent<Collider>();
-        if (ballCol != null && ownerColliders != null)
-            foreach (var c in ownerColliders) if (c != null) Physics.IgnoreCollision(ballCol, c);
-
-        // slight upward boost because gravity pulls the ball down
-        ball.Launch(dir * muzzleSpeed + Vector3.up * 0.6f, team, damage, paintColor);
+        Vector3 baseDir = (targetPoint - muzzle.position).normalized;
+        for (int p = 0; p < w.pellets; p++)
+        {
+            // random spread so it feels like real paintball (shotgun = wide spread)
+            Vector3 dir = Quaternion.Euler(UnityEngine.Random.Range(-w.spread, w.spread), UnityEngine.Random.Range(-w.spread, w.spread), 0) * baseDir;
+            Paintball ball = Instantiate(paintballPrefab, muzzle.position, Quaternion.LookRotation(dir));
+            Collider ballCol = ball.GetComponent<Collider>();
+            if (ballCol != null && ownerColliders != null)
+                foreach (var c in ownerColliders) if (c != null) Physics.IgnoreCollision(ballCol, c);
+            ball.Launch(dir * w.muzzleSpeed + Vector3.up * 0.6f, team, w.damage, paintColor);
+        }
 
         if (muzzleFxPrefab != null)
         {
@@ -71,47 +108,48 @@ public class PaintGun : MonoBehaviour
             if (ps != null) { var main = ps.main; main.startColor = paintColor; }
             Destroy(fx, 0.6f);
         }
-
         if (AudioManager.Instance != null)
         {
-            if (team == Team.Player) AudioManager.Play(AudioManager.Instance.shoot, 0.5f);
+            if (team == Team.Player) AudioManager.Play(AudioManager.Instance.shoot, w.pellets > 1 ? 0.8f : 0.5f);
             else AudioManager.PlayAt(AudioManager.Instance.shoot, muzzle.position, 0.7f);
         }
 
         OnAmmoChanged?.Invoke();
-        if (AmmoInMag <= 0) StartReload();
+        if (w.ammoInMag <= 0) StartReload();
         return true;
     }
 
     public void StartReload()
     {
-        if (IsReloading || AmmoInMag == magSize) return;
-        if (!infiniteAmmo && reserveAmmo <= 0) return;
-        StartCoroutine(ReloadRoutine());
+        var w = Current;
+        if (IsReloading || w.ammoInMag == w.magSize) return;
+        if (!infiniteAmmo && w.reserveAmmo <= 0) return;
+        StartCoroutine(ReloadRoutine(w));
     }
 
-    IEnumerator ReloadRoutine()
+    IEnumerator ReloadRoutine(Weapon w)
     {
         IsReloading = true;
         if (team == Team.Player && AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.reload, 0.8f);
         OnAmmoChanged?.Invoke();
-        yield return new WaitForSeconds(reloadTime);
+        yield return new WaitForSeconds(w.reloadTime);
 
-        int needed = magSize - AmmoInMag;
-        if (infiniteAmmo) AmmoInMag = magSize;
+        int needed = w.magSize - w.ammoInMag;
+        if (infiniteAmmo) w.ammoInMag = w.magSize;
         else
         {
-            int taken = Mathf.Min(needed, reserveAmmo);
-            AmmoInMag += taken;
-            reserveAmmo -= taken;
+            int taken = Mathf.Min(needed, w.reserveAmmo);
+            w.ammoInMag += taken;
+            w.reserveAmmo -= taken;
         }
         IsReloading = false;
         OnAmmoChanged?.Invoke();
     }
 
-    public void AddAmmo(int amount)
+    /// Ammo box: every weapon gets two extra magazines.
+    public void AddAmmo()
     {
-        reserveAmmo += amount;
+        foreach (var w in weapons) w.reserveAmmo += w.magSize * 2;
         OnAmmoChanged?.Invoke();
     }
 

@@ -25,10 +25,10 @@ public class Pickup : MonoBehaviour
             if (player.Health.Current >= player.Health.maxHealth) return;   // already full
             player.AddHealth(healthAmount);
         }
-        else player.AddAmmo(ammoAmount);
+        else player.AddAmmo();
 
         if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.pickup);
-        if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : "+" + ammoAmount + " AMMO");
+        if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : "+ AMMO (ALL WEAPONS)");
         if (GameManager.Instance != null) GameManager.Instance.AddScore(25);
         Destroy(gameObject);
     }

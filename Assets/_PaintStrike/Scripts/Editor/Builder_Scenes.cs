@@ -13,6 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public static partial class PaintStrikeBuilder
 {
+    static RenderTexture minimapTexture;
     static string ScenePath(string n) => Root + "/Scenes/" + n + ".unity";
 
     static void BuildScenes()
@@ -105,6 +106,7 @@ public static partial class PaintStrikeBuilder
         a.shoot = Clip("shoot"); a.splat = Clip("splat"); a.hurt = Clip("hurt"); a.pickup = Clip("pickup");
         a.reload = Clip("reload"); a.click = Clip("click"); a.explode = Clip("explode"); a.waveStart = Clip("wave");
         a.win = Clip("win"); a.lose = Clip("lose");
+        a.footstep = Clip("footstep"); a.switchWeapon = Clip("switch");
         a.music = music ? Clip("music") : null;
         a.musicVolume = 0.22f;
     }
@@ -131,12 +133,38 @@ public static partial class PaintStrikeBuilder
         var rig = cam.gameObject.AddComponent<CameraRig>();
         rig.collisionMask = ~LayerMask.GetMask("Player", "Enemy", "Paintball", "Ignore Raycast");
         rig.aimMask = ~LayerMask.GetMask("Player", "Paintball", "Ignore Raycast");
-        var fp = new GameObject("FP_Gun");
+        cam.cullingMask = ~LayerMask.GetMask("Minimap");
+        // first-person models: one per weapon (Marker, Shotgun, Sniper)
+        var fp = new GameObject("FP_Guns");
         fp.transform.SetParent(cam.transform, false);
         fp.transform.localPosition = new Vector3(0.17f, -0.16f, 0.36f);
-        rig.fpMuzzle = GunModel(fp.transform, "Gun_Blue", 0.55f);
-        foreach (var r in fp.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
-        rig.fpGunVisual = fp;
+        string[] fpAccents = { "Gun_Blue", "Gun_Orange", "Barrel" };
+        rig.fpWeaponModels = new GameObject[3];
+        rig.fpMuzzles = new Transform[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var g = GunModel(fp.transform, fpAccents[i], 0.55f, i);
+            rig.fpWeaponModels[i] = g.model;
+            rig.fpMuzzles[i] = g.muzzle;
+            g.model.SetActive(false);
+        }
+        foreach (var r in fp.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+
+        // minimap: top-down camera rendering into a texture shown on the HUD
+        var rtPath = Root + "/Materials/MinimapRT.renderTexture";
+        var rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(rtPath);
+        if (rt == null) { rt = new RenderTexture(320, 320, 16); AssetDatabase.CreateAsset(rt, rtPath); }
+        var mmGO = new GameObject("Minimap Camera");
+        mmGO.transform.SetPositionAndRotation(new Vector3(0, 120, 0), Quaternion.Euler(90, 0, 0));
+        var mm = mmGO.AddComponent<Camera>();
+        mm.orthographic = true; mm.orthographicSize = 55f;
+        mm.nearClipPlane = 1f; mm.farClipPlane = 200f;
+        mm.clearFlags = CameraClearFlags.SolidColor; mm.backgroundColor = new Color(0.55f, 0.62f, 0.68f);
+        mm.cullingMask = ~LayerMask.GetMask("Player", "Enemy", "Paintball");
+        mm.targetTexture = rt;
+        var mmData = mm.GetUniversalAdditionalCameraData(); mmData.renderPostProcessing = false; mmData.renderShadows = false;
+        mmGO.AddComponent<MinimapCamera>();
+        minimapTexture = rt;
 
         // spawn markers
         var fs = new GameObject("FreeStyle_Spawn").transform;
@@ -164,7 +192,7 @@ public static partial class PaintStrikeBuilder
         md.pickupPrefabs = pickups;
 
         string[] names = { "Level 1 - Container Yard", "Level 2 - Construction Site", "Level 3 - Brick Town", "Level 4 - Port To Town", "Level 5 - Boss Fight" };
-        float[] times = { 90, 100, 100, 130, 150 };
+        float[] times = { 120, 150, 170, 200, 240 };
         int[] bots = { 4, 6, 8, 10, 8 };
         md.levels = new MissionDirector.LevelData[5];
         for (int i = 0; i < 5; i++)
@@ -196,7 +224,7 @@ public static partial class PaintStrikeBuilder
         hud.damageVignette = vig;
 
         // crosshair + hit marker
-        Img("Crosshair", c, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46, 46), Color.white, "crosshair");
+        hud.crosshair = Img("Crosshair", c, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46, 46), Color.white, "crosshair");
         hud.hitMarker = Img("HitMarker", c, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56, 56), new Color(1f, 0.35f, 0.3f), "hitmarker");
 
         // top-left: mode + info
@@ -242,8 +270,31 @@ public static partial class PaintStrikeBuilder
         hud.bossPanel = bossPanel.gameObject; hud.bossFill = bossFill;
         bossPanel.gameObject.SetActive(false);
 
+        // weapon name + slots (above the ammo panel)
+        hud.weaponText = Txt("Weapon_Name", c, "MARKER", FontKind.Title, 30, Orange, TextAnchor.MiddleRight, new Vector2(1, 0), new Vector2(-200, 160), new Vector2(330, 40), true);
+        hud.weaponSlotsText = Txt("Weapon_Slots", c, "", FontKind.Bold, 20, Color.white, TextAnchor.MiddleRight, new Vector2(1, 0), new Vector2(-300, 196), new Vector2(520, 30), true);
+        hud.weaponSlotsText.supportRichText = true;
+
+        // minimap (top-right, under the score) + enemy counter
+        var mmPanel = Pill("Minimap_Panel", c, new Vector2(1, 1), new Vector2(-170, -278), new Vector2(290, 290));
+        var raw = Rect("Minimap", mmPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(266, 266)).gameObject.AddComponent<RawImage>();
+        raw.texture = minimapTexture; raw.raycastTarget = false;
+        Img("Minimap_Frame", mmPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(274, 274), new Color(1, 1, 1, 0.9f), "frame_round");
+        Txt("N", mmPanel.transform, "N", FontKind.Title, 22, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0, -16), new Vector2(40, 30), true);
+        hud.minimapPanel = mmPanel.gameObject;
+        var enemyPill = Pill("Enemies_Panel", c, new Vector2(1, 1), new Vector2(-250, -458), new Vector2(450, 46));
+        hud.enemiesText = Txt("Enemies", enemyPill.transform, "", FontKind.Bold, 22, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(440, 44));
+        hud.enemiesText.supportRichText = true;
+
+        // sniper scope overlay (square scope + black sides)
+        var scope = Img("Scope_Overlay", c, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1100, 1100), Color.white, "scope");
+        Img("Scope_Left", scope.transform, new Vector2(0, 0.5f), new Vector2(-750, 0), new Vector2(1500, 1200), Color.black, "white");
+        Img("Scope_Right", scope.transform, new Vector2(1, 0.5f), new Vector2(750, 0), new Vector2(1500, 1200), Color.black, "white");
+        hud.scopeOverlay = scope;
+        scope.gameObject.SetActive(false);
+
         // view hint + controls
-        hud.viewHint = Txt("View_Hint", c, "[V] FIRST PERSON", FontKind.Bold, 22, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(500, 40), true);
+        hud.viewHint = Txt("View_Hint", c, "[V] FIRST PERSON", FontKind.Bold, 20, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(500, 40), true);
 
         // banner (animated with Animator) + toast
         var banner = Txt("Banner", c, "", FontKind.Title, 96, Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.7f), Vector2.zero, new Vector2(1700, 170));
@@ -285,29 +336,19 @@ public static partial class PaintStrikeBuilder
         Vector3 camPos = c + new Vector3(-1.4f, 1.45f, 4.4f);
         var cam = MakeCamera(camPos, Quaternion.LookRotation((c + new Vector3(2.4f, 1.05f, -1.4f)) - camPos));
         var show = new GameObject("Character_Showcase").transform;
-        void Show(string file, Vector3 offset, float h, string body, string joints)
+        void Show(string key, Vector3 offset, float h, Color? tint, string accent, int style)
         {
-            var holder = new GameObject(file.Replace(".glb", "")).transform;
-            holder.SetParent(show); holder.position = c + offset;
-            Vector3 look = camPos - holder.position; look.y = 0;
-            holder.rotation = Quaternion.LookRotation(look);
-            var model = AddModel(holder, file, h, file.StartsWith("Soldier") ? PlayerModelYaw : BotModelYaw);
-            if (body != null)
-                foreach (var r in model.GetComponentsInChildren<Renderer>())
-                {
-                    var m = M(r.name.ToLower().Contains("joint") ? joints : body);
-                    var arr = new Material[r.sharedMaterials.Length]; for (int i = 0; i < arr.Length; i++) arr[i] = m; r.sharedMaterials = arr;
-                }
-            holder.gameObject.AddComponent<CharacterAnimator>();
-            var gunHolder = new GameObject("Gun"); gunHolder.transform.SetParent(holder, false);
-            var hand = HandAttach.FindRightHand(model.transform);
-            GunModel(gunHolder.transform, body == null ? "Gun_Blue" : (body == "Boss_Body" ? "Boss_Glow" : "Gun_Orange"), h / 1.8f);
-            var ha = gunHolder.AddComponent<HandAttach>(); ha.hand = hand;
+            var holder = new GameObject(key);
+            holder.transform.SetParent(show); holder.transform.position = c + offset;
+            Vector3 look = camPos - holder.transform.position; look.y = 0;
+            holder.transform.rotation = Quaternion.LookRotation(look);
+            var ch = BuildCharacter(holder, h, tint, key, key == "MenuPlayer" ? PlayerModelYaw : BotModelYaw);
+            GunModel(ch.holder, accent, GunScale * h / 1.8f, style);
         }
-        Show("Soldier.glb", new Vector3(1.2f, 0, 0), 1.8f, null, null);
-        Show("Xbot.glb", new Vector3(3.0f, 0, -1.6f), 1.8f, "Bot_Body", "Bot_Joints");
-        Show("Xbot.glb", new Vector3(-0.4f, 0, -2.4f), 1.8f, "Bot_Body", "Bot_Joints");
-        Show("Xbot.glb", new Vector3(4.6f, 0, -4.2f), 2.6f, "Boss_Body", "Boss_Joints");
+        Show("MenuPlayer", new Vector3(1.2f, 0, 0), 1.8f, null, "Gun_Blue", 0);
+        Show("MenuBot1", new Vector3(3.0f, 0, -1.6f), 1.8f, BotTint, "Gun_Orange", 0);
+        Show("MenuBot2", new Vector3(-0.4f, 0, -2.4f), 1.8f, BotTint, "Gun_Orange", 0);
+        Show("MenuBoss", new Vector3(4.6f, 0, -4.2f), 2.34f, BossTint, "Boss_Glow", 1);
 
         MakeAudio(true);
         BuildMainMenuUI();

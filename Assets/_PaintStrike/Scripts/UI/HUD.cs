@@ -30,6 +30,16 @@ public class HUD : MonoBehaviour
     public Text toastText;
     public Text viewHint;
 
+    [Header("Weapons / Aim")]
+    public Text weaponText;
+    public Text weaponSlotsText;
+    public Image crosshair;
+    public Image scopeOverlay;
+
+    [Header("Minimap / Enemies")]
+    public GameObject minimapPanel;
+    public Text enemiesText;
+
     [Header("Boss")]
     public GameObject bossPanel;
     public Image bossFill;
@@ -65,7 +75,20 @@ public class HUD : MonoBehaviour
         // ammo
         var gun = player.gun;
         if (ammoText) ammoText.text = gun.IsReloading ? "..." : gun.AmmoInMag.ToString();
-        if (reserveText) reserveText.text = gun.IsReloading ? "RELOADING" : "/ " + gun.reserveAmmo;
+        if (reserveText) reserveText.text = gun.IsReloading ? "RELOADING" : "/ " + gun.ReserveAmmo;
+        if (weaponText) weaponText.text = gun.Current.name;
+        if (weaponSlotsText)
+        {
+            string slots = "";
+            for (int i = 0; i < gun.weapons.Length; i++)
+                slots += (i == gun.CurrentIndex ? "<color=#FF9A3C>" : "<color=#FFFFFF88>") + (i + 1) + " " + gun.weapons[i].name + "</color>   ";
+            weaponSlotsText.text = slots;
+        }
+
+        // sniper scope overlay while zoomed
+        bool scoped = gm.cameraRig.IsZoomed && gun.Current.zoomFov < 25f;
+        if (scopeOverlay) scopeOverlay.gameObject.SetActive(scoped);
+        if (crosshair) crosshair.enabled = !scoped;
 
         // score + timer
         if (scoreText) scoreText.text = gm.Score.ToString("N0");
@@ -78,12 +101,16 @@ public class HUD : MonoBehaviour
                 timerText.color = t < 15f ? new Color(1f, .3f, .25f) : Color.white;
             }
             UpdateObjective(gm);
+            var md = gm.missionDirector;
+            if (enemiesText) enemiesText.text = "ENEMIES  " + md.EnemiesKilled + " / " + md.TotalEnemies + "   •   LEFT " + md.EnemiesLeft;
         }
         else
         {
             float t = gm.ElapsedTime;
             if (timerText) timerText.text = Mathf.FloorToInt(t / 60f) + ":" + Mathf.FloorToInt(t % 60f).ToString("00");
-            if (infoText) infoText.text = "WAVE " + gm.waveSpawner.Wave + "   •   BOTS " + gm.waveSpawner.AliveBots + "   •   BEST " + GameSession.HighScore.ToString("N0");
+            var ws = gm.waveSpawner;
+            if (infoText) infoText.text = "WAVE " + ws.Wave + "   •   BEST " + GameSession.HighScore.ToString("N0");
+            if (enemiesText) enemiesText.text = "WAVE " + ws.Wave + "  ENEMIES LEFT  " + Mathf.Max(ws.WaveLeft, 0) + " / " + ws.WaveTotal + "   •   KILLS " + gm.Kills;
             if (objectiveArrow) objectiveArrow.gameObject.SetActive(false);
         }
 
@@ -111,7 +138,7 @@ public class HUD : MonoBehaviour
         Vector3 toDest = dest - gm.Player.transform.position;
         float dist = new Vector2(toDest.x, toDest.z).magnitude;
         bool locked = md.ActiveDestination != null && md.ActiveDestination.Locked;
-        if (infoText) infoText.text = locked ? "DEFEAT THE BOSS!" : "REACH THE GREEN FLAG";
+        if (infoText) infoText.text = locked ? (md.Boss != null && md.EnemiesLeft == 1 ? "DEFEAT THE BOSS!" : "ELIMINATE ALL ENEMIES") : "REACH THE GREEN FLAG";
         if (objectiveArrow)
         {
             objectiveArrow.gameObject.SetActive(true);

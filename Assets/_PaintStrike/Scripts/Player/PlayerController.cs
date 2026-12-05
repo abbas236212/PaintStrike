@@ -3,7 +3,9 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Player movement and actions using the NEW Input System.
-/// Actions (from PaintStrikeControls.inputactions): Move, Look, Fire, Reload, Jump, Sprint, SwitchView, Pause.
+/// Actions (PaintStrikeControls.inputactions):
+///   Move, Look, Fire, Aim (right click), Reload, Jump, Sprint, SwitchView (V),
+///   SwitchWeapon (mouse wheel), Weapon1/2/3, Pause.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
@@ -14,25 +16,31 @@ public class PlayerController : MonoBehaviour
     public InputActionAsset controls;
 
     [Header("Movement")]
-    public float walkSpeed = 4.5f;
-    public float sprintSpeed = 7.5f;
-    public float jumpHeight = 1.2f;
+    public float walkSpeed = 3.4f;
+    public float sprintSpeed = 6.2f;
+    public float aimWalkSpeed = 2.2f;      // slower while aiming
+    public float jumpHeight = 1.1f;
     public float gravity = -20f;
 
     [Header("References")]
     public Transform bodyRoot;          // the 3D model (hidden in first person)
     public PaintGun gun;
-    public HandAttach tpGunHolder;      // gun model in the hand (third person)
-    public Transform tpMuzzle;
+    public ArmIK arms;
     public CharacterAnimator anim;
 
     [HideInInspector] public CameraRig cameraRig;
 
     public Health Health { get; private set; }
 
-    InputAction move, look, fire, reload, jump, sprint, switchView, pause;
+    InputAction move, look, fire, aim, reload, jump, sprint, switchView, pause, switchWeapon, w1, w2, w3;
     CharacterController cc;
     float verticalVelocity;
+    float aimHoldTimer;                 // keeps the gun raised for a moment after shooting
+    float lastHitTime = -100f;
+
+    [Header("Health regen")]
+    public float regenDelay = 5f;       // seconds without being hit
+    public float regenPerSecond = 6f;
 
     void Awake()
     {
@@ -44,11 +52,14 @@ public class PlayerController : MonoBehaviour
         move = map.FindAction("Move");
         look = map.FindAction("Look");
         fire = map.FindAction("Fire");
+        aim = map.FindAction("Aim");
         reload = map.FindAction("Reload");
         jump = map.FindAction("Jump");
         sprint = map.FindAction("Sprint");
         switchView = map.FindAction("SwitchView");
         pause = map.FindAction("Pause");
+        switchWeapon = map.FindAction("SwitchWeapon");
+        w1 = map.FindAction("Weapon1"); w2 = map.FindAction("Weapon2"); w3 = map.FindAction("Weapon3");
     }
 
     void OnEnable() { controls.FindActionMap("Player").Enable(); }
@@ -58,23 +69,41 @@ public class PlayerController : MonoBehaviour
     {
         Health.OnDamaged += OnHurt;
         Health.OnDied += OnDeath;
+        gun.OnWeaponChanged += i => { cameraRig.ShowFpWeapon(i); OnViewChanged(cameraRig.firstPerson); };
     }
 
     void Update()
     {
         var gm = GameManager.Instance;
         if (pause.WasPressedThisFrame() && gm != null) gm.TogglePause();
-        if (Time.timeScale == 0f || Health.IsDead || (gm != null && gm.IsOver)) { anim?.SetSpeed(0); return; }
+        if (Time.timeScale == 0f || Health.IsDead || (gm != null && gm.IsOver)) { anim?.SetMove(Vector3.zero); return; }
+
+        // ---- Health regen (after a few seconds without damage) ----
+        if (Time.time - lastHitTime > regenDelay && Health.Current < Health.maxHealth)
+            Health.Heal(regenPerSecond * Time.deltaTime);
 
         // ---- Look ----
         cameraRig.AddLook(look.ReadValue<Vector2>());
         if (switchView.WasPressedThisFrame()) cameraRig.ToggleView();
         transform.rotation = Quaternion.Euler(0f, cameraRig.Yaw, 0f);   // body faces where the camera looks
 
+        // ---- Weapon switch (mouse wheel or 1/2/3) ----
+        float scroll = switchWeapon.ReadValue<float>();
+        if (scroll > 0.1f) gun.NextWeapon(-1);
+        else if (scroll < -0.1f) gun.NextWeapon(1);
+        if (w1.WasPressedThisFrame()) gun.SelectWeapon(0);
+        if (w2.WasPressedThisFrame()) gun.SelectWeapon(1);
+        if (w3.WasPressedThisFrame()) gun.SelectWeapon(2);
+
+        // ---- Aim (right click) ----
+        bool aiming = aim.IsPressed();
+        cameraRig.Aiming = aiming;
+        cameraRig.AimZoomFov = gun.Current.zoomFov;
+
         // ---- Move ----
         Vector2 input = move.ReadValue<Vector2>();
-        bool sprinting = sprint.IsPressed() && input.y > 0.1f;
-        float speed = sprinting ? sprintSpeed : walkSpeed;
+        bool sprinting = sprint.IsPressed() && input.y > 0.1f && !aiming;
+        float speed = aiming ? aimWalkSpeed : (sprinting ? sprintSpeed : walkSpeed);
         Vector3 wish = transform.right * input.x + transform.forward * input.y;
         if (wish.sqrMagnitude > 1f) wish.Normalize();
 
@@ -84,25 +113,40 @@ public class PlayerController : MonoBehaviour
         verticalVelocity += gravity * Time.deltaTime;
 
         cc.Move((wish * speed + Vector3.up * verticalVelocity) * Time.deltaTime);
-        anim?.SetSpeed(wish.magnitude * speed);
+        anim?.SetMove(wish * speed);
 
         // ---- Shoot / Reload ----
-        Vector3 aim = cameraRig.GetAimPoint();
-        if (tpGunHolder != null) { tpGunHolder.AimPoint = aim; tpGunHolder.hasAim = true; }
-        // WasPressedThisFrame catches quick taps, IsPressed = hold for auto fire
-        if (fire.IsPressed() || fire.WasPressedThisFrame()) gun.TryFire(aim);
+        Vector3 aimPoint = cameraRig.GetAimPoint();
+        bool wantFire = gun.Current.automatic ? fire.IsPressed() || fire.WasPressedThisFrame() : fire.WasPressedThisFrame();
+        if (wantFire && !sprinting && gun.TryFire(aimPoint))
+        {
+            cameraRig.AddRecoil(gun.Current.recoil);
+            aimHoldTimer = 1.2f;
+        }
         if (reload.WasPressedThisFrame()) gun.StartReload();
+
+        // raise the gun when aiming or shooting, lower it when running around
+        aimHoldTimer -= Time.deltaTime;
+        if (arms != null)
+        {
+            arms.aiming = (aiming || aimHoldTimer > 0f || wantFire) && !sprinting;
+            arms.aimPoint = aimPoint;
+        }
     }
 
-    /// Called by CameraRig when switching 1st/3rd person.
-    public void OnViewChanged(bool firstPerson, Transform fpMuzzle)
+    /// Called when switching 1st/3rd person or weapon: pick the right muzzle.
+    public void OnViewChanged(bool firstPerson)
     {
-        if (tpGunHolder != null) tpGunHolder.gameObject.SetActive(!firstPerson);
-        gun.muzzle = firstPerson && fpMuzzle != null ? fpMuzzle : tpMuzzle;
+        int i = gun.CurrentIndex;
+        if (gun.Current.model != null) gun.Current.model.transform.parent.gameObject.SetActive(!firstPerson);
+        Transform fpMuzzle = cameraRig != null ? cameraRig.FpMuzzle(i) : null;
+        gun.muzzle = firstPerson && fpMuzzle != null ? fpMuzzle : gun.Current.muzzle;
+        cameraRig?.ShowFpWeapon(i);
     }
 
     void OnHurt(float amount)
     {
+        lastHitTime = Time.time;
         if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.hurt, 0.8f);
         if (HUD.Instance != null) HUD.Instance.DamageFlash();
     }
@@ -115,5 +159,5 @@ public class PlayerController : MonoBehaviour
 
     // pickups call these
     public void AddHealth(float amount) => Health.Heal(amount);
-    public void AddAmmo(int amount) => gun.AddAmmo(amount);
+    public void AddAmmo() => gun.AddAmmo();
 }

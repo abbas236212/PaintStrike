@@ -19,6 +19,8 @@ public class AudioManager : MonoBehaviour
     public AudioClip waveStart;
     public AudioClip win;
     public AudioClip lose;
+    public AudioClip footstep;
+    public AudioClip switchWeapon;
 
     [Header("Music")]
     public AudioClip music;

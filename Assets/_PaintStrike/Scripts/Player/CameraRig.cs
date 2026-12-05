@@ -2,9 +2,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Camera that can be Third Person (over the shoulder) or First Person.
-/// Press V (handled in PlayerController) to switch.
-/// Also finds the aim point in the middle of the screen (crosshair).
+/// Camera that can be Third Person (over the shoulder) or First Person (press V).
+/// Right mouse button = aim / zoom (the sniper zooms much more, like binoculars).
+/// Also adds recoil kick and finds the aim point under the crosshair.
 /// </summary>
 [RequireComponent(typeof(Camera))]
 public class CameraRig : MonoBehaviour
@@ -13,30 +13,34 @@ public class CameraRig : MonoBehaviour
     public bool firstPerson = false;
 
     [Header("Third person")]
-    public Vector3 tpOffset = new Vector3(0.7f, 1.7f, -3.9f);  // right, up, back
-    public LayerMask collisionMask = ~0;          // walls that push the camera closer
+    public Vector3 tpOffset = new Vector3(0.7f, 1.7f, -3.9f);    // right, up, back
+    public Vector3 tpAimOffset = new Vector3(0.6f, 1.65f, -1.9f); // closer when aiming
+    public LayerMask collisionMask = ~0;
 
     [Header("First person")]
     public float fpHeight = 1.62f;
-    public GameObject fpGunVisual;                // gun model shown in first person
-    public Transform fpMuzzle;
+    public GameObject[] fpWeaponModels;           // one first-person model per weapon
+    public Transform[] fpMuzzles;
 
     [Header("Look")]
     public float minPitch = -55f, maxPitch = 70f;
     public LayerMask aimMask = ~0;
+    public float baseFovTP = 60f, baseFovFP = 72f;
 
     public float Yaw { get; set; }
     public float Pitch { get; set; }
+    public bool Aiming { get; set; }
+    public float AimZoomFov { get; set; } = 40f;
+    public bool IsZoomed => Aiming && cam.fieldOfView < BaseFov - 5f;
+    float BaseFov => firstPerson ? baseFovFP : baseFovTP;
 
     Camera cam;
     PlayerController player;
     Renderer[] bodyRenderers;
+    float recoil;          // extra pitch from recoil (recovers over time)
+    float aimBlend;
 
-    void Awake()
-    {
-        cam = GetComponent<Camera>();
-        if (fpGunVisual != null) fpGunVisual.SetActive(false);
-    }
+    void Awake() { cam = GetComponent<Camera>(); }
 
     /// Called by GameManager after the player is spawned.
     public void Attach(PlayerController p)
@@ -50,15 +54,21 @@ public class CameraRig : MonoBehaviour
 
     public void AddLook(Vector2 delta)
     {
-        float s = 0.08f * GameSession.Sensitivity;
+        // lower sensitivity while zoomed so aiming is easier
+        float zoomFactor = cam.fieldOfView / BaseFov;
+        float s = 0.08f * GameSession.Sensitivity * zoomFactor;
         Yaw += delta.x * s;
         Pitch = Mathf.Clamp(Pitch - delta.y * s, minPitch, maxPitch);
     }
 
+    public void AddRecoil(float degrees) { recoil += degrees; Yaw += Random.Range(-degrees, degrees) * 0.3f; }
+
     void LateUpdate()
     {
         if (target == null) return;
-        Quaternion rot = Quaternion.Euler(Pitch, Yaw, 0f);
+        recoil = Mathf.Lerp(recoil, 0f, 10f * Time.deltaTime);
+        aimBlend = Mathf.MoveTowards(aimBlend, Aiming ? 1f : 0f, 6f * Time.deltaTime);
+        Quaternion rot = Quaternion.Euler(Pitch - recoil, Yaw, 0f);
 
         if (firstPerson)
         {
@@ -66,8 +76,9 @@ public class CameraRig : MonoBehaviour
         }
         else
         {
-            Vector3 pivot = target.position + Vector3.up * tpOffset.y;
-            Vector3 desired = pivot + rot * new Vector3(tpOffset.x, 0f, tpOffset.z);
+            Vector3 off = Vector3.Lerp(tpOffset, tpAimOffset, aimBlend);
+            Vector3 pivot = target.position + Vector3.up * off.y;
+            Vector3 desired = pivot + rot * new Vector3(off.x, 0f, off.z);
             // camera collision: move closer if a wall is between player and camera
             Vector3 dir = desired - pivot;
             if (Physics.SphereCast(pivot, 0.25f, dir.normalized, out RaycastHit hit, dir.magnitude, collisionMask, QueryTriggerInteraction.Ignore))
@@ -75,6 +86,10 @@ public class CameraRig : MonoBehaviour
             transform.position = desired;
         }
         transform.rotation = rot;
+
+        // zoom (field of view)
+        float targetFov = Mathf.Lerp(BaseFov, AimZoomFov, aimBlend);
+        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 14f * Time.deltaTime);
     }
 
     public void ToggleView() => SetFirstPerson(!firstPerson);
@@ -86,21 +101,29 @@ public class CameraRig : MonoBehaviour
         if (bodyRenderers != null)
             foreach (var r in bodyRenderers)
                 if (r != null) r.shadowCastingMode = fp ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-
-        if (fpGunVisual != null) fpGunVisual.SetActive(fp);
-        if (player != null) player.OnViewChanged(fp, fpMuzzle);
-        cam.fieldOfView = fp ? 72f : 60f;
+        if (player != null) player.OnViewChanged(fp);
+        cam.fieldOfView = BaseFov;
     }
+
+    /// Show the first-person model of the selected weapon.
+    public void ShowFpWeapon(int index)
+    {
+        if (fpWeaponModels == null) return;
+        for (int i = 0; i < fpWeaponModels.Length; i++)
+            if (fpWeaponModels[i] != null) fpWeaponModels[i].SetActive(firstPerson && i == index);
+    }
+
+    public Transform FpMuzzle(int index) => fpMuzzles != null && index < fpMuzzles.Length ? fpMuzzles[index] : null;
 
     /// The world point under the crosshair.
     public Vector3 GetAimPoint()
     {
         Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        if (Physics.Raycast(ray, out RaycastHit hit, 300f, aimMask, QueryTriggerInteraction.Ignore))
+        if (Physics.Raycast(ray, out RaycastHit hit, 400f, aimMask, QueryTriggerInteraction.Ignore))
         {
-            // ignore things behind the player in third person
+            // ignore things between the camera and the player in third person
             if (Vector3.Dot(hit.point - target.position, transform.forward) > 0.5f) return hit.point;
         }
-        return ray.GetPoint(300f);
+        return ray.GetPoint(400f);
     }
 }

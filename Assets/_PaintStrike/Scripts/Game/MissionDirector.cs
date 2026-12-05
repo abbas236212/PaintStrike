@@ -4,9 +4,10 @@ using UnityEngine.AI;
 
 /// <summary>
 /// MISSION mode: 5 levels.
-/// Reach the destination before the timer ends.
-/// Bots are placed at RANDOM positions along the route every time the level starts,
-/// so a retry never looks the same. Level 5 has a Boss guarding the destination.
+/// To WIN: eliminate ALL enemies on the route AND then reach the green flag before the timer ends.
+/// The flag stays red (locked) while enemies are alive. The minimap shows the flag and the enemies.
+/// Bots are placed at RANDOM positions along the route every time the level starts.
+/// Level 5 also has a Boss.
 /// </summary>
 public class MissionDirector : MonoBehaviour
 {
@@ -16,7 +17,7 @@ public class MissionDirector : MonoBehaviour
         public string name = "Level";
         public Vector3 start;
         public Vector3 destination;
-        public float timeLimit = 90f;
+        public float timeLimit = 120f;
         public int botCount = 4;
         public float botSpeed = 3.5f;
         public float botFireRate = 1.8f;
@@ -31,6 +32,11 @@ public class MissionDirector : MonoBehaviour
     public LevelData Current { get; private set; }
     public Destination ActiveDestination { get; private set; }
     public BotAI Boss { get; private set; }
+    public int TotalEnemies { get; private set; }
+    public int EnemiesLeft => alive.Count;
+    public int EnemiesKilled => TotalEnemies - alive.Count;
+
+    readonly List<BotAI> alive = new List<BotAI>();
     bool running;
     GameManager gm;
 
@@ -46,24 +52,33 @@ public class MissionDirector : MonoBehaviour
         ActiveDestination.director = this;
 
         SpawnBotsRandomly();
-        SpawnPickups();
-
         if (Current.hasBoss)
         {
             Boss = gm.SpawnBot(gm.bossPrefab, Current.destination + new Vector3(4f, 0, 4f));
-            if (Boss != null)
-            {
-                ActiveDestination.SetLocked(true);  // defeat the boss first!
-                Boss.OnBotDied += _ =>
-                {
-                    ActiveDestination.SetLocked(false);
-                    if (HUD.Instance != null) HUD.Instance.ShowBanner("BOSS DOWN! GO TO THE FLAG");
-                };
-            }
+            if (Boss != null) Track(Boss);
         }
+        TotalEnemies = alive.Count;
+        ActiveDestination.SetLocked(alive.Count > 0);
+        SpawnPickups();
 
         if (HUD.Instance != null) HUD.Instance.ShowBanner(Current.name.ToUpper());
         running = true;
+    }
+
+    void Track(BotAI bot)
+    {
+        alive.Add(bot);
+        bot.OnBotDied += OnEnemyDied;
+    }
+
+    void OnEnemyDied(BotAI bot)
+    {
+        alive.Remove(bot);
+        if (alive.Count == 0 && running)
+        {
+            ActiveDestination.SetLocked(false);
+            if (HUD.Instance != null) HUD.Instance.ShowBanner("ALL ENEMIES DOWN! GO TO THE FLAG");
+        }
     }
 
     void SpawnBotsRandomly()
@@ -74,10 +89,10 @@ public class MissionDirector : MonoBehaviour
 
         for (int i = 0; i < Current.botCount; i++)
         {
-            // random point between 25% and 100% of the route, random distance left/right
-            for (int tries = 0; tries < 15; tries++)
+            // random point between 20% and 100% of the route, random distance left/right
+            for (int tries = 0; tries < 20; tries++)
             {
-                float t = Random.Range(0.25f, 1f);
+                float t = Random.Range(0.2f, 1f);
                 Vector3 p = Current.start + route * t + side * Random.Range(-18f, 18f);
                 if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 6f, NavMesh.AllAreas)) continue;
                 if (Vector3.Distance(hit.position, Current.start) < 18f) continue;
@@ -89,6 +104,7 @@ public class MissionDirector : MonoBehaviour
                 if (bot != null)
                 {
                     bot.Configure(Current.botSpeed, Current.botFireRate, 8f, 100f, 4f);
+                    Track(bot);
                     used.Add(hit.position);
                 }
                 break;
@@ -100,9 +116,9 @@ public class MissionDirector : MonoBehaviour
     {
         if (pickupPrefabs == null || pickupPrefabs.Length == 0) return;
         Vector3 route = Current.destination - Current.start;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
-            Vector3 p = Current.start + route * Random.Range(0.2f, 0.8f) + new Vector3(Random.Range(-8f, 8f), 0, Random.Range(-8f, 8f));
+            Vector3 p = Current.start + route * Random.Range(0.15f, 0.85f) + new Vector3(Random.Range(-8f, 8f), 0, Random.Range(-8f, 8f));
             if (NavMesh.SamplePosition(p, out NavMeshHit hit, 6f, NavMesh.AllAreas))
                 Instantiate(pickupPrefabs[i % pickupPrefabs.Length], hit.position + Vector3.up * 0.1f, Quaternion.identity);
         }
@@ -120,12 +136,17 @@ public class MissionDirector : MonoBehaviour
         }
     }
 
-    /// Called by the Destination trigger.
+    /// Called by the Destination trigger (only works when all enemies are down).
     public void ReachedDestination()
     {
         if (!running) return;
+        if (alive.Count > 0)
+        {
+            if (HUD.Instance != null) HUD.Instance.ShowToast("ELIMINATE ALL ENEMIES FIRST! (" + alive.Count + " LEFT)");
+            return;
+        }
         running = false;
         gm.AddScore(500 + Mathf.RoundToInt(TimeLeft) * 10);   // faster = more points
-        gm.EndGame(true, "Destination reached!");
+        gm.EndGame(true, "All enemies down and destination reached!");
     }
 }

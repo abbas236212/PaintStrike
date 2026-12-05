@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
@@ -39,6 +40,10 @@ public static class PaintStrikeTools
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         };
+        // Mono + no code stripping: the Unity Linker is not needed
+        // (Windows Smart App Control blocks Unity.Linker.Api.dll on this laptop).
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+        PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Disabled);
         PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
         PlayerSettings.defaultScreenWidth = 1920;
         PlayerSettings.defaultScreenHeight = 1080;

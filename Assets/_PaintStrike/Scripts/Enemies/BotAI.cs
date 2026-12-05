@@ -25,12 +25,14 @@ public class BotAI : MonoBehaviour
     public float aimError = 2.5f;       // degrees; lower = more accurate
     public bool isBoss = false;
     public int scoreValue = 100;
+    public bool huntPlayer = false;     // Free Style: always knows where the player is
 
     [Header("References")]
     public PaintGun gun;
-    public HandAttach gunHolder;
+    public ArmIK arms;
     public CharacterAnimator anim;
     public Transform eyes;
+    public GameObject minimapIcon;
 
     public State CurrentState { get; private set; } = State.Patrol;
     public event Action<BotAI> OnBotDied;
@@ -70,8 +72,8 @@ public class BotAI : MonoBehaviour
     public void Configure(float moveSpeed, float fireRate, float damage, float maxHealth, float accuracy)
     {
         agent.speed = moveSpeed;
-        gun.fireRate = fireRate;
-        gun.damage = damage;
+        gun.weapons[0].fireRate = fireRate;
+        gun.weapons[0].damage = damage;
         health.SetMax(maxHealth);
         aimError = accuracy;
     }
@@ -87,11 +89,11 @@ public class BotAI : MonoBehaviour
     {
         if (CurrentState == State.Dead || !agent.isOnNavMesh) return;
         if (player == null) FindPlayer();
-        if (player == null || playerHealth.IsDead) { Patrol(); anim?.SetSpeed(agent.velocity.magnitude); return; }
+        if (player == null || playerHealth.IsDead) { Patrol(); anim?.SetMove(agent.velocity); return; }
 
         float dist = Vector3.Distance(transform.position, player.position);
         bool canSee = CanSeePlayer(dist);
-        if (canSee) { lastSeenPos = player.position; lastSeenTime = Time.time; }
+        if (canSee || huntPlayer) { lastSeenPos = player.position; lastSeenTime = Time.time; }
 
         // ---- choose state ----
         if (canSee && dist <= attackRange) CurrentState = State.Attack;
@@ -104,7 +106,12 @@ public class BotAI : MonoBehaviour
             case State.Chase: Chase(); break;
             case State.Attack: Attack(dist); break;
         }
-        anim?.SetSpeed(agent.velocity.magnitude);
+        anim?.SetMove(agent.velocity);
+        if (arms != null)
+        {
+            arms.aiming = CurrentState == State.Attack;
+            arms.aimPoint = player.position + Vector3.up * 1.3f;
+        }
     }
 
     bool CanSeePlayer(float dist)
@@ -127,7 +134,6 @@ public class BotAI : MonoBehaviour
     {
         agent.updateRotation = true;
         agent.stoppingDistance = 0.5f;
-        if (gunHolder != null) gunHolder.hasAim = false;
         if (!agent.pathPending && agent.remainingDistance < 1f) PickPatrolPoint();
     }
 
@@ -144,7 +150,6 @@ public class BotAI : MonoBehaviour
         agent.stoppingDistance = 2f;
         thinkTimer -= Time.deltaTime;
         if (thinkTimer <= 0f) { agent.SetDestination(lastSeenPos); thinkTimer = 0.4f; }
-        if (gunHolder != null) gunHolder.hasAim = false;
     }
 
     void Attack(float dist)
@@ -171,7 +176,6 @@ public class BotAI : MonoBehaviour
         Vector3 target = player.position + Vector3.up * 1.2f;
         Vector3 aimDir = Quaternion.Euler(UnityEngine.Random.Range(-aimError, aimError), UnityEngine.Random.Range(-aimError, aimError), 0) * (target - gun.muzzle.position);
         Vector3 aimPoint = gun.muzzle.position + aimDir;
-        if (gunHolder != null) { gunHolder.AimPoint = target; gunHolder.hasAim = true; }
         gun.TryFire(aimPoint);
     }
 
@@ -181,6 +185,7 @@ public class BotAI : MonoBehaviour
         agent.enabled = false;
         gun.enabled = false;
         foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+        if (minimapIcon != null) minimapIcon.SetActive(false);
         anim?.StopAll();
         OnBotDied?.Invoke(this);
         if (GameManager.Instance != null) GameManager.Instance.OnBotKilled(this);
@@ -192,6 +197,7 @@ public class BotAI : MonoBehaviour
     {
         var block = new MaterialPropertyBlock();
         block.SetColor("_BaseColor", Color.white);
+        block.SetColor("baseColorFactor", Color.white);   // glTF material colour
         var renderers = GetComponentsInChildren<SkinnedMeshRenderer>();
         foreach (var r in renderers) r.SetPropertyBlock(block);
         yield return new WaitForSeconds(0.08f);

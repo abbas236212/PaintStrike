@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// The green flag zone in Mission mode. When the player walks into the trigger, the level is won.
-/// In Level 5 it stays red (locked) until the Boss is defeated.
+/// It stays red (locked) until every enemy (and the Boss) is eliminated.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class Destination : MonoBehaviour
@@ -27,7 +27,7 @@ public class Destination : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        if (Locked || director == null) return;
+        if (director == null) return;   // director shows a message if it is still locked
         if (other.GetComponentInParent<PlayerController>() != null) director.ReachedDestination();
     }
 }
