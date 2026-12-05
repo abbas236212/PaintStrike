@@ -26,6 +26,27 @@ public static class PaintStrikeTools
         Debug.Log("[Paint Strike] Progress reset.");
     }
 
+    /// Zips Builds/Windows into Builds/PaintStrike_Windows.zip (without the "DontShip" backup folder)
+    [MenuItem("Paint Strike/Zip Windows Build (to share)", priority = 41)]
+    public static void ZipBuild()
+    {
+        string src = "Builds/Windows";
+        string zip = "Builds/PaintStrike_Windows.zip";
+        if (!System.IO.Directory.Exists(src)) { Debug.LogError("[Paint Strike] Build the EXE first."); return; }
+        if (System.IO.File.Exists(zip)) System.IO.File.Delete(zip);
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (string file in System.IO.Directory.GetFiles(src, "*", System.IO.SearchOption.AllDirectories))
+            {
+                string rel = file.Substring(src.Length + 1).Replace("\\", "/");
+                if (rel.Contains("DontShipItWithYourGame")) continue;
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(archive, file, "PaintStrike/" + rel, System.IO.Compression.CompressionLevel.Optimal);
+            }
+        }
+        Debug.Log("<color=#3c3>[Paint Strike] Zip ready:</color> " + zip);
+        EditorUtility.RevealInFinder(zip);
+    }
+
     [MenuItem("Paint Strike/Build Windows EXE", priority = 40)]
     public static void BuildWindows()
     {
