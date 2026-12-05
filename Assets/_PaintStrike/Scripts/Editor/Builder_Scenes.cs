@@ -134,7 +134,7 @@ public static partial class PaintStrikeBuilder
         var ammoPrefab = LoadPrefabGO("Pickup_Ammo");
         var rr = new System.Random(55);
         int placed = 0;
-        for (int i = 0; i < 200 && placed < 26; i++)
+        for (int i = 0; i < 200 && placed < 10; i++)
         {
             Vector3 p = new Vector3((float)rr.NextDouble() * 180f - 90f, 0f, (float)rr.NextDouble() * 180f - 90f);
             if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas) || hit.position.y > 0.5f) continue;
@@ -142,7 +142,7 @@ public static partial class PaintStrikeBuilder
             var box = (GameObject)PrefabUtility.InstantiatePrefab(isHealth ? healthPrefab : ammoPrefab, boxes);
             box.transform.position = hit.position + Vector3.up * 0.05f;
             var pk = box.GetComponent<Pickup>();
-            pk.lifeTime = 0f; pk.respawnTime = 30f;
+            pk.lifeTime = 0f; pk.respawnTime = 45f;
             placed++;
         }
 
@@ -205,7 +205,8 @@ public static partial class PaintStrikeBuilder
         gm.cameraRig = rig; gm.freeStyleSpawn = fs; gm.waveSpawner = ws; gm.missionDirector = md;
         var pickups = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo") };
         ws.spawnPoints = spawns.ToArray();
-        ws.pickupPrefabs = pickups;
+        ws.pickupPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Ammo"), LoadPrefab<Pickup>("Pickup_Power") };
+        ws.pickupInterval = 25f;
         md.destinationPrefab = LoadPrefab<Destination>("Destination");
         md.pickupPrefabs = pickups;
 
@@ -279,6 +280,10 @@ public static partial class PaintStrikeBuilder
         Img("Ammo_Icon", br.transform, new Vector2(0, 0.5f), new Vector2(48, 0), new Vector2(50, 50), Orange, "icon_ammo");
         hud.ammoText = Txt("Ammo", br.transform, "30", FontKind.Title, 58, Color.white, TextAnchor.MiddleRight, new Vector2(0.5f, 0.5f), new Vector2(-10, 0), new Vector2(120, 90));
         hud.reserveText = Txt("Reserve", br.transform, "/ 150", FontKind.Bold, 26, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(110, -4), new Vector2(160, 60));
+
+        // power-up timer (Paint Rage)
+        hud.powerText = Txt("Power_Timer", c, "", FontKind.Title, 34, new Color(1f, 0.82f, 0.15f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.3f), Vector2.zero, new Vector2(900, 60));
+        var pol = hud.powerText.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(0.4f, 0.2f, 0f, 0.9f); pol.effectDistance = new Vector2(3, -3);
 
         // boss health bar (top centre, only visible in Level 5)
         var bossPanel = Pill("Boss_Panel", c, new Vector2(0.5f, 1), new Vector2(0, -230), new Vector2(620, 70));

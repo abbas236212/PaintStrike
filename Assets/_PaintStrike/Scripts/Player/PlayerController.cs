@@ -81,6 +81,8 @@ public class PlayerController : MonoBehaviour
         if (pause.WasPressedThisFrame() && gm != null) gm.TogglePause();
         if (Time.timeScale == 0f || Health.IsDead || (gm != null && gm.IsOver)) { anim?.SetMove(Vector3.zero); return; }
 
+        UpdatePower();
+
         // ---- Look ----
         cameraRig.AddLook(look.ReadValue<Vector2>());
         if (switchView.WasPressedThisFrame()) cameraRig.ToggleView();
@@ -173,4 +175,27 @@ public class PlayerController : MonoBehaviour
     // pickups call these
     public void AddHealth(float amount) => Health.Heal(amount);
     public void AddAmmo() => gun.AddAmmo();
+
+    // ---- Power-up: Paint Rage (double damage + faster fire for some seconds) ----
+    public float PowerTimeLeft { get; private set; }
+    public void ActivatePower(float seconds)
+    {
+        PowerTimeLeft = Mathf.Max(PowerTimeLeft, 0f) + seconds;   // picking more adds time
+        gun.damageMultiplier = 2f;
+        gun.fireRateMultiplier = 1.5f;
+        if (HUD.Instance != null) HUD.Instance.ShowBanner("PAINT RAGE!");
+    }
+
+    void UpdatePower()
+    {
+        if (PowerTimeLeft <= 0f) return;
+        PowerTimeLeft -= Time.deltaTime;
+        if (PowerTimeLeft <= 0f)
+        {
+            PowerTimeLeft = 0f;
+            gun.damageMultiplier = 1f;
+            gun.fireRateMultiplier = 1f;
+            if (HUD.Instance != null) HUD.Instance.ShowToast("PAINT RAGE ENDED");
+        }
+    }
 }

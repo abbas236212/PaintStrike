@@ -198,6 +198,18 @@ public static partial class PaintStrikeBuilder
             Prim(PrimitiveType.Sphere, "Ball", av.transform, new Vector3(-0.24f + i * 0.16f, 0.25f, 0), Vector3.one * 0.15f, cols[i]);
         av.AddComponent<Animator>().runtimeAnimatorController = pickupController;
         Save(a, "Pickup_Ammo");
+
+        // Power-up (Paint Rage): glowing golden star
+        var pw = Base("Pickup_Power", Pickup.Kind.PowerUp);
+        var pv = new GameObject("Visual"); pv.transform.SetParent(pw.transform, false); pv.transform.localPosition = Vector3.up * 0.5f;
+        Prim(PrimitiveType.Sphere, "Core", pv.transform, Vector3.zero, Vector3.one * 0.38f, "Boss_Glow");
+        for (int i = 0; i < 4; i++)
+            Prim(PrimitiveType.Cube, "Spike", pv.transform, Vector3.zero, new Vector3(0.12f, 0.75f, 0.12f), "Boss_Glow", new Vector3(0, 0, i * 45f));
+        Prim(PrimitiveType.Cylinder, "Halo", pv.transform, Vector3.zero, new Vector3(0.8f, 0.01f, 0.8f), "Statue_Gold", new Vector3(90, 0, 0));
+        pv.AddComponent<Animator>().runtimeAnimatorController = pickupController;
+        var light = new GameObject("Glow_Light").AddComponent<Light>();
+        light.transform.SetParent(pv.transform, false); light.type = LightType.Point; light.color = new Color(1f, 0.8f, 0.2f); light.range = 4f; light.intensity = 2f;
+        Save(pw, "Pickup_Power");
     }
 
     static void BuildBarrel(SplatDecal splat, GameObject explosion)

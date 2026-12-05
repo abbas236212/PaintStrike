@@ -7,9 +7,10 @@ using UnityEngine;
 [RequireComponent(typeof(Collider))]
 public class Pickup : MonoBehaviour
 {
-    public enum Kind { Health, Ammo }
+    public enum Kind { Health, Ammo, PowerUp }
     public Kind kind = Kind.Health;
-    public float healthAmount = 35f;
+    public float healthAmount = 25f;
+    public float powerDuration = 30f;
     public int ammoAmount = 60;
     public float lifeTime = 40f;          // 0 = never disappears
     public float respawnTime = 0f;        // > 0: map pickups come back after this many seconds
@@ -26,10 +27,11 @@ public class Pickup : MonoBehaviour
             if (player.Health.Current >= player.Health.maxHealth) return;   // already full
             player.AddHealth(healthAmount);
         }
-        else player.AddAmmo();
+        else if (kind == Kind.Ammo) player.AddAmmo();
+        else player.ActivatePower(powerDuration);
 
         if (AudioManager.Instance != null) AudioManager.Play(AudioManager.Instance.pickup);
-        if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : "+ AMMO (ALL WEAPONS)");
+        if (HUD.Instance != null) HUD.Instance.ShowToast(kind == Kind.Health ? "+" + healthAmount + " HEALTH" : (kind == Kind.Ammo ? "+ AMMO (ALL WEAPONS)" : "PAINT RAGE!  DOUBLE DAMAGE " + powerDuration + "s"));
         if (GameManager.Instance != null) GameManager.Instance.AddScore(25);
         if (respawnTime > 0f) StartCoroutine(Respawn());
         else Destroy(gameObject);

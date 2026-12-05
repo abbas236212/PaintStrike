@@ -37,6 +37,11 @@ public class PaintGun : MonoBehaviour
     public GameObject muzzleFxPrefab;
     public bool infiniteAmmo = false;      // bots never run out
 
+    [Header("Power-up (Paint Rage)")]
+    public float damageMultiplier = 1f;
+    public float fireRateMultiplier = 1f;
+    public Color powerColor = new Color(1f, 0.8f, 0.1f);
+
     [Header("Weapons (slot 0 is the default)")]
     public Weapon[] weapons = { new Weapon() };
 
@@ -86,7 +91,7 @@ public class PaintGun : MonoBehaviour
         if (IsReloading || Time.time < nextFireTime || muzzle == null) return false;
         if (w.ammoInMag <= 0) { StartReload(); return false; }
 
-        nextFireTime = Time.time + 1f / w.fireRate;
+        nextFireTime = Time.time + 1f / (w.fireRate * fireRateMultiplier);
         w.ammoInMag--;
 
         Vector3 baseDir = (targetPoint - muzzle.position).normalized;
@@ -98,7 +103,8 @@ public class PaintGun : MonoBehaviour
             Collider ballCol = ball.GetComponent<Collider>();
             if (ballCol != null && ownerColliders != null)
                 foreach (var c in ownerColliders) if (c != null) Physics.IgnoreCollision(ballCol, c);
-            ball.Launch(dir * w.muzzleSpeed + Vector3.up * 0.6f, team, w.damage, paintColor);
+            bool powered = damageMultiplier > 1f;
+            ball.Launch(dir * w.muzzleSpeed + Vector3.up * 0.6f, team, w.damage * damageMultiplier, powered ? powerColor : paintColor);
         }
 
         if (muzzleFxPrefab != null)

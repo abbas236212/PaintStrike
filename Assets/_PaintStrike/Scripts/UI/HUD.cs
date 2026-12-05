@@ -29,6 +29,7 @@ public class HUD : MonoBehaviour
     public Animator bannerAnimator;
     public Text toastText;
     public Text viewHint;
+    public Text powerText;
 
     [Header("Weapons / Aim")]
     public Text weaponText;
@@ -119,6 +120,9 @@ public class HUD : MonoBehaviour
         bool showBoss = boss != null && !boss.GetComponent<Health>().IsDead;
         if (bossPanel) bossPanel.SetActive(showBoss);
         if (showBoss && bossFill) bossFill.fillAmount = boss.GetComponent<Health>().Percent;
+
+        if (powerText)
+            powerText.text = player.PowerTimeLeft > 0f ? "PAINT RAGE  x2 DAMAGE   " + Mathf.CeilToInt(player.PowerTimeLeft) + "s" : "";
 
         if (viewHint) viewHint.text = "[V] " + (gm.cameraRig.firstPerson ? "THIRD PERSON" : "FIRST PERSON");
 

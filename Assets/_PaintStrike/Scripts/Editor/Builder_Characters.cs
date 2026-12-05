@@ -327,7 +327,7 @@ public static partial class PaintStrikeBuilder
         ai.statueMaterial = M(boss ? "Statue_Gold" : "Statue_Marble");
         ai.pedestalPrefab = LoadPrefabGO("Statue_Pedestal");
         ai.eliminateFx = paintExplosion;
-        ai.lootPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo") };
+        ai.lootPrefabs = new[] { LoadPrefab<Pickup>("Pickup_Health"), LoadPrefab<Pickup>("Pickup_Ammo"), LoadPrefab<Pickup>("Pickup_Power") };
 
         SetLayer(root, "Enemy");
         ai.minimapIcon = MinimapIcon(root.transform, boss ? "Icon_Boss" : "Icon_Enemy", boss ? 10f : 6f);

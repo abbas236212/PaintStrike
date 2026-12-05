@@ -127,7 +127,7 @@ public class MissionDirector : MonoBehaviour
     {
         if (pickupPrefabs == null || pickupPrefabs.Length == 0) return;
         Vector3 route = Current.destination - Current.start;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 2; i++)
         {
             Vector3 p = Current.start + route * Random.Range(0.15f, 0.85f) + new Vector3(Random.Range(-8f, 8f), 0, Random.Range(-8f, 8f));
             if (NavMesh.SamplePosition(p, out NavMeshHit hit, 6f, NavMesh.AllAreas))

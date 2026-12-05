@@ -211,6 +211,21 @@ public class BotAI : MonoBehaviour
         foreach (var r in renderers) if (r != null) r.SetPropertyBlock(null);
     }
 
+    /// Smart loot: health only when the player really needs it (below 50%),
+    /// otherwise sometimes ammo or a Paint Rage power-up. The Boss always drops a power-up.
+    /// lootPrefabs: [0] = health, [1] = ammo, [2] = power-up
+    Pickup ChooseLoot()
+    {
+        if (lootPrefabs == null || lootPrefabs.Length < 3) return null;
+        if (isBoss) return lootPrefabs[2];
+        var player = PlayerController.Instance;
+        if (player != null && player.Health.Percent < 0.5f) return lootPrefabs[0];
+        float r = UnityEngine.Random.value;
+        if (r < 0.3f) return lootPrefabs[2];   // 30% power-up
+        if (r < 0.6f) return lootPrefabs[1];   // 30% ammo
+        return null;                           // 40% nothing
+    }
+
     /// Eliminated: the bot freezes in its pose and turns into a paint-splashed statue
     /// on a pedestal (gold for the Boss). A health or ammo box drops next to it.
     IEnumerator BecomeStatue()
@@ -246,10 +261,11 @@ public class BotAI : MonoBehaviour
         if (body != null) body.enabled = true;   // the statue is solid (good cover!)
 
         // loot drop
-        if (lootPrefabs != null && lootPrefabs.Length > 0 && UnityEngine.Random.value < (isBoss ? 1f : 0.6f))
+        Pickup loot = ChooseLoot();
+        if (loot != null)
         {
             Vector3 p = transform.position - Vector3.up * 0.35f + transform.forward * 1.3f;
-            Instantiate(lootPrefabs[UnityEngine.Random.Range(0, lootPrefabs.Length)], p, Quaternion.identity);
+            Instantiate(loot, p, Quaternion.identity);
         }
 
         // Free Style: remove old statues after a while (keeps FPS high)
