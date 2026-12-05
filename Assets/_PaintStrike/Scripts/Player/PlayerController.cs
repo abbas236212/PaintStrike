@@ -19,6 +19,8 @@ public class PlayerController : MonoBehaviour
     public float walkSpeed = 3.4f;
     public float sprintSpeed = 6.2f;
     public float aimWalkSpeed = 2.2f;      // slower while aiming
+    public float crouchSpeed = 1.8f;
+    public float crouchHeight = 1.2f;
     public float jumpHeight = 1.1f;
     public float gravity = -20f;
 
@@ -27,12 +29,15 @@ public class PlayerController : MonoBehaviour
     public PaintGun gun;
     public ArmIK arms;
     public CharacterAnimator anim;
+    public CrouchPose crouchPose;
 
     [HideInInspector] public CameraRig cameraRig;
 
     public Health Health { get; private set; }
 
-    InputAction move, look, fire, aim, reload, jump, sprint, switchView, pause, switchWeapon, w1, w2, w3;
+    InputAction move, look, fire, aim, reload, jump, sprint, switchView, pause, switchWeapon, w1, w2, w3, crouch;
+    bool crouching;
+    float standHeight;
     CharacterController cc;
     float verticalVelocity;
     float aimHoldTimer;                 // keeps the gun raised for a moment after shooting
@@ -60,6 +65,8 @@ public class PlayerController : MonoBehaviour
         pause = map.FindAction("Pause");
         switchWeapon = map.FindAction("SwitchWeapon");
         w1 = map.FindAction("Weapon1"); w2 = map.FindAction("Weapon2"); w3 = map.FindAction("Weapon3");
+        crouch = map.FindAction("Crouch");
+        standHeight = cc.height;
     }
 
     void OnEnable() { controls.FindActionMap("Player").Enable(); }
@@ -100,15 +107,19 @@ public class PlayerController : MonoBehaviour
         cameraRig.Aiming = aiming;
         cameraRig.AimZoomFov = gun.Current.zoomFov;
 
-        // ---- Move ----
+        // ---- Crouch (C toggles, sprint or jump stands up) ----
         Vector2 input = move.ReadValue<Vector2>();
+        if (crouch.WasPressedThisFrame()) SetCrouch(!crouching);
         bool sprinting = sprint.IsPressed() && input.y > 0.1f && !aiming;
-        float speed = aiming ? aimWalkSpeed : (sprinting ? sprintSpeed : walkSpeed);
+        if (crouching && (sprinting || jump.WasPressedThisFrame())) SetCrouch(false);
+
+        // ---- Move ----
+        float speed = crouching ? crouchSpeed : (aiming ? aimWalkSpeed : (sprinting ? sprintSpeed : walkSpeed));
         Vector3 wish = transform.right * input.x + transform.forward * input.y;
         if (wish.sqrMagnitude > 1f) wish.Normalize();
 
         if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
-        if (jump.WasPressedThisFrame() && cc.isGrounded)
+        if (jump.WasPressedThisFrame() && cc.isGrounded && !crouching)
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);   // v = sqrt(2gh)
         verticalVelocity += gravity * Time.deltaTime;
 
@@ -132,6 +143,16 @@ public class PlayerController : MonoBehaviour
             arms.aiming = (aiming || aimHoldTimer > 0f || wantFire) && !sprinting;
             arms.aimPoint = aimPoint;
         }
+    }
+
+    /// Crouch: smaller collider so we fit behind low cover, lower camera, crouch pose.
+    void SetCrouch(bool value)
+    {
+        crouching = value;
+        cc.height = crouching ? crouchHeight : standHeight;
+        cc.center = new Vector3(0f, cc.height * 0.5f + 0.02f, 0f);
+        if (crouchPose != null) crouchPose.crouching = crouching;
+        cameraRig.Crouched = crouching;
     }
 
     /// Called when switching 1st/3rd person or weapon: pick the right muzzle.

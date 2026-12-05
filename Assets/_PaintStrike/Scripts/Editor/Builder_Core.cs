@@ -374,6 +374,13 @@ public static partial class PaintStrikeBuilder
         go.transform.localScale = scale;
         go.GetComponent<Renderer>().sharedMaterial = M(mat);
         if (!collider) Object.DestroyImmediate(go.GetComponent<Collider>());
+        else if (type == PrimitiveType.Sphere || type == PrimitiveType.Cylinder)
+        {
+            // Unity's sphere/capsule colliders do not stretch with non-uniform scale
+            // (a flat sand pile got a huge round collider). A MeshCollider matches the shape exactly.
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.AddComponent<MeshCollider>();
+        }
         return go;
     }
 }

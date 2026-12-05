@@ -19,6 +19,7 @@ public class MissionDirector : MonoBehaviour
         public Vector3 destination;
         public float timeLimit = 120f;
         public int botCount = 4;
+        public int guards = 2;             // how many of the bots guard the flag
         public float botSpeed = 3.5f;
         public float botFireRate = 1.8f;
         public bool hasBoss = false;
@@ -89,11 +90,21 @@ public class MissionDirector : MonoBehaviour
 
         for (int i = 0; i < Current.botCount; i++)
         {
-            // random point between 20% and 100% of the route, random distance left/right
+            bool guard = i < Current.guards;
             for (int tries = 0; tries < 20; tries++)
             {
-                float t = Random.Range(0.2f, 1f);
-                Vector3 p = Current.start + route * t + side * Random.Range(-18f, 18f);
+                Vector3 p;
+                if (guard)
+                {
+                    // guards: random spot in a ring around the flag
+                    float a = Random.Range(0f, Mathf.PI * 2f);
+                    p = Current.destination + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Random.Range(6f, 14f);
+                }
+                else
+                {
+                    // others: random point between 20% and 90% of the route, random distance left/right
+                    p = Current.start + route * Random.Range(0.2f, 0.9f) + side * Random.Range(-20f, 20f);
+                }
                 if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 6f, NavMesh.AllAreas)) continue;
                 if (Vector3.Distance(hit.position, Current.start) < 18f) continue;
                 bool tooClose = false;

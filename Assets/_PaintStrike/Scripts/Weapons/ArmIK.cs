@@ -78,7 +78,7 @@ public class ArmIK : MonoBehaviour
     }
 
     /// Classic two-bone IK using the law of cosines.
-    static void SolveTwoBone(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole)
+    public static void SolveTwoBone(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole)
     {
         float l1 = Vector3.Distance(a.position, b.position);
         float l2 = Vector3.Distance(b.position, c.position);

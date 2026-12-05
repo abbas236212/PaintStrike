@@ -30,6 +30,9 @@ public class CameraRig : MonoBehaviour
     public float Yaw { get; set; }
     public float Pitch { get; set; }
     public bool Aiming { get; set; }
+    public bool Crouched { get; set; }
+    public float crouchCameraDrop = 0.55f;
+    float crouchBlend;
     public float AimZoomFov { get; set; } = 40f;
     public bool IsZoomed => Aiming && cam.fieldOfView < BaseFov - 5f;
     float BaseFov => firstPerson ? baseFovFP : baseFovTP;
@@ -68,16 +71,18 @@ public class CameraRig : MonoBehaviour
         if (target == null) return;
         recoil = Mathf.Lerp(recoil, 0f, 10f * Time.deltaTime);
         aimBlend = Mathf.MoveTowards(aimBlend, Aiming ? 1f : 0f, 6f * Time.deltaTime);
+        crouchBlend = Mathf.MoveTowards(crouchBlend, Crouched ? 1f : 0f, 5f * Time.deltaTime);
+        float drop = crouchCameraDrop * crouchBlend;
         Quaternion rot = Quaternion.Euler(Pitch - recoil, Yaw, 0f);
 
         if (firstPerson)
         {
-            transform.position = target.position + Vector3.up * fpHeight + target.forward * 0.12f;
+            transform.position = target.position + Vector3.up * (fpHeight - drop) + target.forward * 0.12f;
         }
         else
         {
             Vector3 off = Vector3.Lerp(tpOffset, tpAimOffset, aimBlend);
-            Vector3 pivot = target.position + Vector3.up * off.y;
+            Vector3 pivot = target.position + Vector3.up * (off.y - drop);
             Vector3 desired = pivot + rot * new Vector3(off.x, 0f, off.z);
             // camera collision: move closer if a wall is between player and camera
             Vector3 dir = desired - pivot;

@@ -193,13 +193,14 @@ public static partial class PaintStrikeBuilder
 
         string[] names = { "Level 1 - Container Yard", "Level 2 - Construction Site", "Level 3 - Brick Town", "Level 4 - Port To Town", "Level 5 - Boss Fight" };
         float[] times = { 120, 150, 170, 200, 240 };
-        int[] bots = { 4, 6, 8, 10, 8 };
+        int[] bots = { 5, 7, 9, 11, 12 };
+        int[] guards = { 1, 2, 2, 3, 3 };
         md.levels = new MissionDirector.LevelData[5];
         for (int i = 0; i < 5; i++)
             md.levels[i] = new MissionDirector.LevelData
             {
                 name = names[i], start = LevelStarts[i], destination = LevelDestinations[i], timeLimit = times[i],
-                botCount = bots[i], botSpeed = 3.2f + i * 0.2f, botFireRate = 1.4f + i * 0.2f, hasBoss = i == 4
+                botCount = bots[i], guards = guards[i], botSpeed = 3.2f + i * 0.2f, botFireRate = 1.4f + i * 0.2f, hasBoss = i == 4
             };
 
         MakeAudio(true);

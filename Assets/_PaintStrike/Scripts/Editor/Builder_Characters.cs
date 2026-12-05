@@ -278,7 +278,9 @@ public static partial class PaintStrikeBuilder
         gun.muzzle = weapons[0].muzzle;
         gun.muzzleFxPrefab = muzzlePuff;
 
+        var crouch = root.AddComponent<CrouchPose>();
         var pc = root.AddComponent<PlayerController>();
+        pc.crouchPose = crouch;
         pc.controls = AssetDatabase.LoadAssetAtPath<InputActionAsset>(Root + "/PaintStrikeControls.inputactions");
         pc.bodyRoot = ch.body; pc.gun = gun; pc.arms = ch.arms; pc.anim = ch.anim;
 
